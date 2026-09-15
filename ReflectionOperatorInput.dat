@@ -1,0 +1,212 @@
+!===============================================================================
+! ReflectionOperatorInput.dat
+!
+! Input data for ROUGH_SURFACE_REFLECTION_OPERATOR.
+!
+! The file is organized in four NAMELIST groups:
+!
+!   PHYSICAL_PARAMETERS  : physical properties of the scattering problem
+!   GRID_PARAMETERS      : spatial/Fourier grids and convergence-test options
+!   SOLVER_PARAMETERS    : linear-system solver parameters
+!   ENSEMBLE_PARAMETERS  : ensemble averaging and approximate-method options
+!
+! Angles are given in degrees.
+! Lengths are given in meters.
+!
+!-------------------------------------------------------------------------------
+! PHYSICAL PARAMETERS
+!-------------------------------------------------------------------------------
+&PHYSICAL_PARAMETERS
+
+! TYPE_METHOD
+!   Selects the rigorous rough-surface formulation.
+!     1 : T-operator method using ensemble averaging with shifted grid.
+!     2 : R-operator method using ensemble averaging with shifted grid.
+ TYPE_METHOD = 2
+
+! WAVELENGTH
+!   Wavelength in medium 1, in meters.
+!   Typical microwave values used in the calculations are:
+!     0.040 m : C band
+!     0.056 m : C band
+!     0.080 m : S band
+ WAVELENGTH = 5.6D-2
+
+! IMREF
+!   Selects the complex refractive index MREF of medium 2.
+!     1 : very dry soil   MREF = (1.732, 0.010)
+!     2 : medium-dry soil MREF = (3.57,  0.25)
+!     3 : wet soil        MREF = (3.96,  0.56)
+!     4 : dry ice         MREF = (1.775, 0.001)
+ IMREF = 3
+
+! ITEST
+!   Selects the Gaussian rough-surface test case.
+!     1 : SIGMAH = 0.005 m, CORRL = 0.10 m
+!         Reference case; moderate surface height and slope.
+!
+!     2 : SIGMAH = 0.005 m, CORRL = 0.08 m
+!         Same surface height but shorter correlation length;
+!         gives larger surface slopes.
+!
+!     3 : SIGMAH = 0.010 m, CORRL = 0.10 m
+!         Larger surface height with relatively long correlation length.
+!
+!     4 : user-defined roughness parameters.
+!         In this case SIGMAH and CORRL are taken from this input file.
+ ITEST = 3
+
+! SIGMAH
+!   RMS surface height, in meters.
+!   Used directly only when ITEST = 4.
+!   For ITEST = 1, 2, or 3, the predefined value associated with the
+!   selected test case is used instead.
+ SIGMAH = 1.0D-2
+
+! CORRL
+!   Gaussian surface correlation length, in meters.
+!   Used directly only when ITEST = 4.
+!   For ITEST = 1, 2, or 3, the predefined value associated with the
+!   selected test case is used instead.
+ CORRL = 1.0D-1
+
+! THETA0
+!   Zenith angle of the incident plane wave, in degrees.
+ THETA0 = 30.0D0
+
+! PHI0
+!   Azimuthal angle of the incident plane wave, in degrees.
+ PHI0 = 45.0D0
+
+! ALPHAPOL
+!   Polarization angle of the incident electric field, in degrees.
+ ALPHAPOL = 45.0D0
+
+! E0AMP
+!   Complex amplitude of the incident electric field.
+!   Format: (real part, imaginary part).
+ E0AMP = (1.0D0,0.0D0)
+
+! LXY_FACTOR
+!   Lateral size of the square computational surface in units of wavelength:
+!
+!       LXY = LXY_FACTOR * WAVELENGTH.
+!
+!   Thus, LXY_FACTOR = 10 gives LXY = 10 wavelengths.
+ LXY_FACTOR = 10.0D0
+
+/
+
+!-------------------------------------------------------------------------------
+! GRID PARAMETERS
+!-------------------------------------------------------------------------------
+&GRID_PARAMETERS
+
+! IGRID
+!   Selects how the spatial grid NXY and Fourier grid NFFT are determined.
+!
+!     1 : use SELECT_SURFACE_GRID.
+!
+!     2 : use AUTO_CHOOSE_NXY_NFFT_SHIFTED.
+!
+!     3 : use the user-defined values NXY and NFFT given below.
+ IGRID = 2
+
+! NFFT
+!   Number of discrete Fourier-grid points in one lateral direction.
+!   Used directly when IGRID = 3.
+!   It can also serve as the starting/reference value for convergence tests.
+ NFFT = 44
+
+! NXY
+!   Number of spatial-grid points in one lateral direction.
+!   Used directly when IGRID = 3.
+!   In the present calculations NXY is commonly chosen as NXY = 2*NFFT.
+ NXY = 88
+
+! NFFT_MAX
+!   Maximum allowed Fourier-grid size.
+!   Used by automatic grid-selection and/or NFFT-convergence procedures.
+ NFFT_MAX = 64
+
+! NXY_MAX
+!   Maximum allowed spatial-grid size.
+!   Used by the NFFT-convergence procedure.
+ NXY_MAX = 128
+
+! DO_CONVERGENCE_TEST
+!   Controls whether an explicit NFFT convergence test is performed
+!   before the final rough-surface calculation.
+!
+!     .TRUE.  : perform the NFFT convergence test.
+!     .FALSE. : skip the NFFT convergence test.
+ DO_CONVERGENCE_TEST = .FALSE.
+
+/
+
+!-------------------------------------------------------------------------------
+! SOLVER PARAMETERS
+!-------------------------------------------------------------------------------
+&SOLVER_PARAMETERS
+
+! ITERATIVE_SOLVER
+!   Selects the solver for the rigorous linear system.
+!
+!     .TRUE.  : matrix-free GMRES is used; QPP is not assembled/stored.
+!     .FALSE. : QPP is assembled/stored and a direct solver is used.
+ ITERATIVE_SOLVER = .FALSE.
+
+! MAXIT
+!   Maximum number of GMRES iterations.
+!   Relevant only when ITERATIVE_SOLVER = .TRUE.
+ MAXIT = 1000
+
+! MRESTART
+!   Number of GMRES iterations between restarts.
+!   Relevant only when ITERATIVE_SOLVER = .TRUE.
+ MRESTART = 100
+
+! RTOL
+!   Relative convergence tolerance for the iterative linear solver.
+!   Relevant only when ITERATIVE_SOLVER = .TRUE.
+ RTOL = 1.0D-3
+
+/
+
+!-------------------------------------------------------------------------------
+! ENSEMBLE PARAMETERS
+!-------------------------------------------------------------------------------
+&ENSEMBLE_PARAMETERS
+
+! NSRF
+!   Maximum/total number of statistically independent rough-surface
+!   realizations used for the ensemble average.
+ NSRF = 50
+
+! NSRFSTP
+!   Number of new surface realizations between successive checks of
+!   convergence of the ensemble average.
+ NSRFSTP = 2
+
+! RTOL_SRF
+!   Relative tolerance used to decide convergence of the ensemble average
+!   over rough-surface realizations.
+ RTOL_SRF = 2.0D-2
+
+! COMPUTE_KIRCHHOFF
+!   Controls calculation of the Kirchhoff approximation.
+!     .TRUE.  : compute Kirchhoff results.
+!     .FALSE. : do not compute Kirchhoff results.
+ COMPUTE_KIRCHHOFF = .TRUE.
+
+! COMPUTE_SOLS
+!   Controls calculation of the second-order local-slope approximation
+!   (SOLS).
+!     .TRUE.  : compute SOLS results.
+!     .FALSE. : do not compute SOLS results.
+ COMPUTE_SOLS = .TRUE.
+
+/
+!===============================================================================
+! End of ReflectionOperatorInput.dat
+!===============================================================================

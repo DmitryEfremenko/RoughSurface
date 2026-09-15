@@ -1,0 +1,284 @@
+!===============================================================================
+! ReflectionMatricesInput.dat
+!
+! Input data for ROUGH_SURFACE_REFLECTION_MATRICES.
+!
+! The file is organized in four NAMELIST groups:
+!
+!   PHYSICAL_PARAMETERS  : physical problem and rough-surface test case
+!   GRID_PARAMETERS      : spatial and angular discretization
+!   ENSEMBLE_PARAMETERS  : Monte-Carlo ensemble parameters
+!   TEST_PARAMETERS      : diagnostic and verification switches
+!
+! Angles are specified in degrees in this input file.
+! Lengths are specified in meters unless explicitly stated otherwise.
+!
+! Parameters such as SIGMAH, CORRL, NXYMIN, NPHI, DO_KA, DO_SOLS,
+! DO_GO and DO_GO_STAT are derived internally from the selected case
+! and are therefore not specified here.
+!
+!-------------------------------------------------------------------------------
+! PHYSICAL PARAMETERS
+!-------------------------------------------------------------------------------
+&PHYSICAL_PARAMETERS
+
+! ICASE
+!   Selects the approximation-comparison test.
+!
+!     1 : Kirchhoff approximation (Monte Carlo) versus
+!         second-order local-slope approximation (Monte Carlo).
+!
+!         Surface parameters are set internally to
+!           SIGMAH = 0.1*WAVELENGTH
+!           CORRL  = 2.0*WAVELENGTH
+!
+!     2 : Kirchhoff approximation (Monte Carlo) versus
+!         geometrical optics (Monte Carlo).
+!
+!         Surface parameters are set internally to
+!           SIGMAH = 1.1*WAVELENGTH
+!
+!         If SMALL_SLOPE = .TRUE.:
+!           CORRL = 12.0*WAVELENGTH
+!
+!         If SMALL_SLOPE = .FALSE.:
+!           CORRL = 6.0*WAVELENGTH
+!
+!     3 : finite-square Gaussian geometrical optics versus
+!         analytical/statistical geometrical optics.
+!
+!         Surface parameters are set internally to
+!           SIGMAH = 0.5*WAVELENGTH
+!
+!         If SMALL_SLOPE = .TRUE.:
+!           CORRL = 5.0*WAVELENGTH
+!
+!         If SMALL_SLOPE = .FALSE.:
+!           CORRL = 2.5*WAVELENGTH
+ ICASE = 3
+
+! SMALL_SLOPE
+!   Selects the longer- or shorter-correlation-length variant of
+!   Cases 2 and 3.
+!
+!     .TRUE.  : use the longer correlation length and therefore
+!               smaller RMS surface slope.
+!
+!     .FALSE. : use the shorter correlation length and therefore
+!               larger RMS surface slope.
+!
+!   For Case 1 this flag does not change the prescribed surface parameters.
+ SMALL_SLOPE = .TRUE.
+
+! WAVELENGTH
+!   Wavelength in medium 1, in meters.
+ WAVELENGTH = 5.6D-2
+
+! LXY_FACTOR
+!   Lateral size of the square computational surface in units of wavelength:
+!
+!       LXY = LXY_FACTOR*WAVELENGTH.
+!
+!   The current reference calculation uses LXY = 25*WAVELENGTH.
+ LXY_FACTOR = 25.0D0
+
+! IMREF
+!   Selects the complex refractive index MREF of medium 2.
+!
+!     1 : very dry soil
+!         MREF = (1.732, 0.010)
+!
+!     2 : medium-dry soil
+!         MREF = (3.57, 0.25)
+!
+!     3 : wet soil
+!         MREF = (3.96, 0.56)
+!
+!     4 : dry ice
+!         MREF = (1.775, 0.001)
+!
+!     5 : reference dielectric
+!         MREF = (1.5, 0.0)
+ IMREF = 1
+
+! IREFCONV
+!   Reflection-matrix output convention.
+!
+!     1 : native convention
+!         incident field    : upward propagation
+!         reflected field   : downward propagation
+!         transmitted field : upward propagation
+!         surface normal    : downward
+!                             + Z
+!                             |
+!                /////////////|///////////////
+!                -------------X--------------+ X
+!                            +|\
+!                           / | \
+!                     E0   /  +  + ER
+!                             N
+!     2 : reversed convention
+!         incident field    : downward propagation
+!         reflected field   : upward propagation
+!         transmitted field : downward propagation
+!         surface normal    : upward
+!                             +Z
+!                      ER  +  |  / E0
+!                           \ | /
+!                            \|+
+!                -------------X--------------+ X
+!                /////////////////////////////
+!
+!   For the present application, IREFCONV = 1 is recommended.
+ IREFCONV = 1
+
+/
+
+!-------------------------------------------------------------------------------
+! GRID PARAMETERS
+!-------------------------------------------------------------------------------
+&GRID_PARAMETERS
+
+! COMPUTE_NXY
+!   Controls how the spatial-grid size NXY is selected.
+!
+!     .TRUE.  : determine NXY automatically using DETERMINE_NXY and then
+!               enforce the minimum value NXYMIN required by the selected
+!               test case.
+!
+!     .FALSE. : use the user-defined value NXY given below.
+ COMPUTE_NXY = .FALSE.
+
+! NXY
+!   Number of spatial-grid points in one lateral direction.
+!
+!   Used directly when COMPUTE_NXY = .FALSE.
+!
+!   Current reference values in the original routine are:
+!     Case 1 : NXY = 128
+!     Case 2 : NXY = 128
+!     Case 3 : NXY = 256
+!
+!   The present default below corresponds to Case 3.
+ NXY = 256
+
+! NMU
+!   Number of polar-angle quadrature levels used to construct the
+!   discrete-ordinate angular grid.
+!
+!   The azimuthal dimension is derived internally as
+!
+!       NPHI = 2*NMU.
+ NMU = 16
+
+! THETA_MAXDO_DEG
+!   Maximum zenith angle, in degrees, used to construct the
+!   discrete-ordinate set and to generate the 2-D reflection-matrix plots.
+!
+!   Current reference choices are:
+!     Cases 1 and 2 : 60 degrees
+!     Case 3        : 90 degrees
+ THETA_MAXDO_DEG = 90.0D0
+
+! THETA_MAXERR_DEG
+!   Maximum zenith angle, in degrees, used only when computing
+!   comparison errors between approximation methods.
+!
+!   Angular pairs outside this range are excluded from the error norm.
+ THETA_MAXERR_DEG = 60.0D0
+
+! THETA_TARGET_DEG
+!   Target incident zenith angle, in degrees, for the 2-D figures and
+!   selected one-direction diagnostics.
+!
+!   The nearest available upward discrete ordinate is used.
+ THETA_TARGET_DEG = 30.0D0
+
+! PHI_TARGET_DEG
+!   Target incident azimuthal angle, in degrees, for the 2-D figures and
+!   selected one-direction diagnostics.
+!
+!   The nearest available upward discrete ordinate is used.
+ PHI_TARGET_DEG = 60.0D0
+
+/
+
+!-------------------------------------------------------------------------------
+! ENSEMBLE PARAMETERS
+!-------------------------------------------------------------------------------
+&ENSEMBLE_PARAMETERS
+
+! NSRF
+!   Maximum number of statistically independent rough-surface
+!   realizations used in Monte-Carlo ensemble averaging.
+ NSRF = 500
+
+! NSRFSTP
+!   Number of new surface realizations between successive checks of
+!   ensemble convergence.
+ NSRFSTP = 10
+
+! RTOL_SRF
+!   Relative convergence tolerance for the Monte-Carlo ensemble average.
+ RTOL_SRF = 2.0D-2
+
+/
+
+!-------------------------------------------------------------------------------
+! TEST AND DIAGNOSTIC PARAMETERS
+!-------------------------------------------------------------------------------
+&TEST_PARAMETERS
+
+! TEST_RECIPROCITY
+!   Controls the reciprocity test for each reflection matrix that is computed.
+!
+!     .TRUE.  : perform reciprocity checks.
+!     .FALSE. : skip reciprocity checks.
+ TEST_RECIPROCITY = .TRUE.
+
+! TEST_METHOD_VALIDITY
+!   Controls printing of physical and numerical validity diagnostics for
+!   the selected rough-surface approximation methods.
+!
+!     .TRUE.  : print validity diagnostics.
+!     .FALSE. : skip validity diagnostics.
+ TEST_METHOD_VALIDITY = .TRUE.
+
+! TEST_GO_STATISTICS
+!   Optional statistical test of the GO surface integral.
+!
+!   This test is meaningful only for ICASE = 3.
+!
+!     .TRUE.  : perform the GO statistical test.
+!     .FALSE. : skip the test.
+ TEST_GO_STATISTICS = .FALSE.
+
+! TEST_KA_GO_ONE_SURFACE
+!   Optional one-surface diagnostic comparing Kirchhoff and GO.
+!
+!   This test is meaningful only for ICASE = 2.
+!
+!     .TRUE.  : perform the diagnostic.
+!     .FALSE. : skip the diagnostic.
+ TEST_KA_GO_ONE_SURFACE = .FALSE.
+
+! TEST_CONVERGENCE_KA
+!   Optional spatial-grid convergence test for the Monte-Carlo
+!   Kirchhoff reflection matrix.
+!
+!   The current code recomputes the matrix with NXY1 = NXY + 8,
+!   compares the two results, and then stops.
+ TEST_CONVERGENCE_KA = .FALSE.
+
+! TEST_CONVERGENCE_SOLS
+!   Optional spatial-grid convergence test for the Monte-Carlo
+!   second-order local-slope reflection matrix.
+!
+!   The current code recomputes the matrix with NXY1 = NXY + 8,
+!   compares the two results, and then stops.
+ TEST_CONVERGENCE_SOLS = .FALSE.
+
+/
+!===============================================================================
+! End of ReflectionMatricesInput.dat
+!===============================================================================

@@ -1,0 +1,25 @@
+===========================================================================
+                         Ooura FFT Package
+===========================================================================
+
+Copyright Takuya OOURA, 1996-2001
+
+This software contains the two-dimensional Fortran FFT routine
+
+    fft4f2d.f
+
+from the General Purpose FFT (Fast Fourier/Cosine/Sine Transform)
+Package by Takuya Ooura.
+
+Original package:
+
+    https://www.kurims.kyoto-u.ac.jp/~ooura/fft.html
+
+The software is distributed under the terms specified by Takuya Ooura
+on the original package website.
+
+The license permits use, copying, modification, and distribution,
+including commercial use, without fee. When the code is modified,
+the original Ooura FFT package should be referenced.
+
+See the original package website for the authoritative license text.
