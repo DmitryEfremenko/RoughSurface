@@ -40,11 +40,9 @@ C       --- local variables ---
         DOUBLE PRECISION DX, DY, DAREA, K1, K1Z
         DOUBLE PRECISION SHAT(3), EPHI_S(3), ETHETA_S(3)
         DOUBLE PRECISION KHAT_R(3), EPHI_R(3), ETHETA_R(3)
-        DOUBLE PRECISION DVEC(3), N0(3), CROSS_SK(3)
-        DOUBLE PRECISION DNORM, CROSS2, DZ, COS_LOCAL
+        DOUBLE PRECISION DVEC(3), N0(3)
+        DOUBLE PRECISION DNORM, DZ, COS_LOCAL
         DOUBLE PRECISION CR, PHASE_ARG
-        DOUBLE PRECISION PSPHI_K, PSTHETA_K
-        DOUBLE PRECISION PRPHI_S, PRTHETA_S
         COMPLEX*16       ROOT_FRESNEL, RPERP, RPAR
         COMPLEX*16       RBAR(2,2)
         COMPLEX*16       IH, PHASE_FACTOR, FACTOR
@@ -114,22 +112,13 @@ C
                 RETURN
             ENDIF
 C
-            CROSS_SK(1) = SHAT(2)*KHAT_R(3)
-     &                   -SHAT(3)*KHAT_R(2)
-            CROSS_SK(2) = SHAT(3)*KHAT_R(1)
-     &                   -SHAT(1)*KHAT_R(3)
-            CROSS_SK(3) = SHAT(1)*KHAT_R(2)
-     &                   -SHAT(2)*KHAT_R(1)
-C
-            CROSS2 = CROSS_SK(1)**2+CROSS_SK(2)**2
-     &              +CROSS_SK(3)**2
             DZ = DABS(DVEC(3))
-            IF (CROSS2 .LE. TOL .OR. DZ .LE. TOL) THEN
+            IF (DZ .LE. TOL) THEN
                 INFO = 4
                 RETURN
             ENDIF
 C
-            CR = DNORM*DNORM/(CROSS2*DZ)
+            CR = DNORM*DNORM/DZ
             ROOT_FRESNEL = CDSQRT(MREL*MREL-DCMPLX(1.0D0,0.0D0)
      &                   + DCMPLX(COS_LOCAL*COS_LOCAL,0.0D0))
             RPERP = (DCMPLX(COS_LOCAL,0.0D0)-ROOT_FRESNEL)
@@ -137,27 +126,10 @@ C
             RPAR = (MREL*MREL*DCMPLX(COS_LOCAL,0.0D0)-ROOT_FRESNEL)
      &           / (MREL*MREL*DCMPLX(COS_LOCAL,0.0D0)+ROOT_FRESNEL)
 C
-            PSPHI_K = EPHI_S(1)*KHAT_R(1)
-     &               +EPHI_S(2)*KHAT_R(2)
-     &               +EPHI_S(3)*KHAT_R(3)
-            PSTHETA_K = ETHETA_S(1)*KHAT_R(1)
-     &                 +ETHETA_S(2)*KHAT_R(2)
-     &                 +ETHETA_S(3)*KHAT_R(3)
-            PRPHI_S = EPHI_R(1)*SHAT(1)
-     &               +EPHI_R(2)*SHAT(2)
-     &               +EPHI_R(3)*SHAT(3)
-            PRTHETA_S = ETHETA_R(1)*SHAT(1)
-     &                 +ETHETA_R(2)*SHAT(2)
-     &                 +ETHETA_R(3)*SHAT(3)
-C
-            RBAR(1,1) = RPAR*PSPHI_K*PRPHI_S
-     &                 +RPERP*PSTHETA_K*PRTHETA_S
-            RBAR(1,2) = RPAR*PSTHETA_K*PRPHI_S
-     &                 -RPERP*PSPHI_K*PRTHETA_S
-            RBAR(2,1) = RPAR*PSPHI_K*PRTHETA_S
-     &                 -RPERP*PSTHETA_K*PRPHI_S
-            RBAR(2,2) = RPAR*PSTHETA_K*PRTHETA_S
-     &                 +RPERP*PSPHI_K*PRPHI_S
+            CALL GO_REGULAR_POLARIZATION
+     I       ( SHAT, KHAT_R, EPHI_S, ETHETA_S,
+     I         EPHI_R, ETHETA_R, RPERP, RPAR,
+     O         RBAR )
 C
             IH = DCMPLX(0.0D0,0.0D0)
             DO V = VMIN,VMAX
@@ -194,8 +166,7 @@ C          INFO = 0 : successful completion
 C          INFO = 1 : invalid dimensions or wavelength
 C          INFO = 2 : invalid Cartesian grid spacing
 C          INFO = 3 : invalid reflected direction
-C          INFO = 4 : singular stationary-phase geometry other than
-C                     the antiparallel case
+C          INFO = 4 : singular vertical stationary-phase geometry
 C          INFO = 5 : absorbing lower medium
 C          INFO = 6 : invalid stationary normal or local incidence
 C       -----------------------------------------------------------------------
@@ -216,16 +187,13 @@ C
 C       --- local variables ---
         INTEGER          U, V, IS
         INTEGER          UMIN, UMAX, VMIN, VMAX
-        DOUBLE PRECISION PI, TOL, TOLANTI
+        DOUBLE PRECISION PI, TOL
         DOUBLE PRECISION DX, DY, DAREA, K1, K1Z
         DOUBLE PRECISION SHAT(3), EPHI_S(3), ETHETA_S(3)
         DOUBLE PRECISION KHAT_R(3), EPHI_R(3), ETHETA_R(3)
-        DOUBLE PRECISION DVEC(3), N0(3), CROSS_SK(3)
-        DOUBLE PRECISION DNORM, CROSS2, DZ, COS_LOCAL
-        DOUBLE PRECISION DOT_SK
+        DOUBLE PRECISION DVEC(3), N0(3)
+        DOUBLE PRECISION DNORM, DZ, COS_LOCAL
         DOUBLE PRECISION CR, PHASE_ARG
-        DOUBLE PRECISION PSPHI_K, PSTHETA_K
-        DOUBLE PRECISION PRPHI_S, PRTHETA_S
         COMPLEX*16       ROOT_FRESNEL, RPERP, RPAR
         COMPLEX*16       RBAR(2,2)
         COMPLEX*16       IH, PHASE_FACTOR, FACTOR
@@ -234,7 +202,6 @@ C
         PARAMETER       ( PI =
      &  3.1415926535897932384626433832795D0 )
         PARAMETER       ( TOL     = 1.0D-12 )
-        PARAMETER       ( TOLANTI = 1.0D-10 )
         PARAMETER       ( CI      = (0.0D0,1.0D0) )
 C
         INFO = 0
@@ -306,30 +273,17 @@ C
             INFO = 6
             RETURN
           ENDIF
-C         ---------------------------------------------------------------------
-C         SHAT x KHAT_R.
-C         ---------------------------------------------------------------------
-          CROSS_SK(1) = SHAT(2)*KHAT_R(3)-SHAT(3)*KHAT_R(2)
-          CROSS_SK(2) = SHAT(3)*KHAT_R(1)-SHAT(1)*KHAT_R(3)
-          CROSS_SK(3) = SHAT(1)*KHAT_R(2)-SHAT(2)*KHAT_R(1)
-          CROSS2 = CROSS_SK(1)**2+CROSS_SK(2)**2+CROSS_SK(3)**2
-          DOT_SK = SHAT(1)*KHAT_R(1)+SHAT(2)*KHAT_R(2)+SHAT(3)*KHAT_R(3)
-C
           DZ = DABS(DVEC(3))
 C         ---------------------------------------------------------------------
-C         Antiparallel incident and reflected directions:
+C         Check the vertical direction difference:
 C         ---------------------------------------------------------------------
-          IF (CROSS2 .LE. TOL .AND.
-     &        DOT_SK .LT. -1.0D0+TOLANTI) THEN
-            CYCLE
-          ENDIF
 C
-C         --- any other singular stationary-phase geometry ---
-          IF (CROSS2 .LE. TOL .OR. DZ .LE. TOL) THEN
+C         --- singular vertical stationary-phase geometry ---
+          IF (DZ .LE. TOL) THEN
             INFO = 4
             RETURN
           ENDIF
-          CR = DNORM*DNORM/(CROSS2*DZ)
+          CR = DNORM*DNORM/DZ
 C         ---------------------------------------------------------------------
 C         Fresnel coefficients.
 C         ---------------------------------------------------------------------
@@ -341,28 +295,12 @@ C
           RPAR =(MREL*MREL*DCMPLX(COS_LOCAL,0.0D0)-ROOT_FRESNEL)
      &         /(MREL*MREL*DCMPLX(COS_LOCAL,0.0D0)+ROOT_FRESNEL)
 C         ---------------------------------------------------------------------
-C         Polarization products.
+C         Regularized polarization matrix.
 C         ---------------------------------------------------------------------
-          PSPHI_K = EPHI_S(1)*KHAT_R(1) + EPHI_S(2)*KHAT_R(2)
-     &            + EPHI_S(3)*KHAT_R(3)
-          PSTHETA_K = ETHETA_S(1)*KHAT_R(1) + ETHETA_S(2)*KHAT_R(2)
-     &              + ETHETA_S(3)*KHAT_R(3)
-C
-          PRPHI_S = EPHI_R(1)*SHAT(1) + EPHI_R(2)*SHAT(2)
-     &            + EPHI_R(3)*SHAT(3)
-          PRTHETA_S = ETHETA_R(1)*SHAT(1) + ETHETA_R(2)*SHAT(2)
-     &              + ETHETA_R(3)*SHAT(3)
-C         ---------------------------------------------------------------------
-C         Polarization matrix RBAR.
-C         ---------------------------------------------------------------------
-          RBAR(1,1) = RPAR *PSPHI_K  *PRPHI_S
-     &              + RPERP*PSTHETA_K*PRTHETA_S
-          RBAR(1,2) = RPAR *PSTHETA_K*PRPHI_S
-     &              - RPERP*PSPHI_K  *PRTHETA_S
-          RBAR(2,1) = RPAR *PSPHI_K  *PRTHETA_S
-     &              - RPERP*PSTHETA_K*PRPHI_S
-          RBAR(2,2) = RPAR *PSTHETA_K*PRTHETA_S
-     &              + RPERP*PSPHI_K  *PRPHI_S
+          CALL GO_REGULAR_POLARIZATION
+     I       ( SHAT, KHAT_R, EPHI_S, ETHETA_S,
+     I         EPHI_R, ETHETA_R, RPERP, RPAR,
+     O         RBAR )
 C         ---------------------------------------------------------------------
 C         Surface phase integral.
 C         ---------------------------------------------------------------------
@@ -417,16 +355,13 @@ C
 C       --- local variables ---
         INTEGER          U, V, IS
         INTEGER          UMIN, UMAX, VMIN, VMAX
-        DOUBLE PRECISION PI, TOL, TOLANTI
+        DOUBLE PRECISION PI, TOL
         DOUBLE PRECISION DX, DY, DAREA, K1, K1Z
         DOUBLE PRECISION SHAT(3), EPHI_S(3), ETHETA_S(3)
         DOUBLE PRECISION KHAT_R(3), EPHI_R(3), ETHETA_R(3)
-        DOUBLE PRECISION DVEC(3), N0(3), CROSS_SK(3)
-        DOUBLE PRECISION DNORM, CROSS2, DZ, COS_LOCAL
-        DOUBLE PRECISION DOT_SK
+        DOUBLE PRECISION DVEC(3), N0(3)
+        DOUBLE PRECISION DNORM, DZ, COS_LOCAL
         DOUBLE PRECISION CR
-        DOUBLE PRECISION PSPHI_K, PSTHETA_K
-        DOUBLE PRECISION PRPHI_S, PRTHETA_S
         DOUBLE PRECISION XU, YV, HV, PHASE_ARG
         DOUBLE PRECISION CPHASE, SPHASE
         COMPLEX*16       ROOT_FRESNEL, RPERP, RPAR
@@ -443,7 +378,6 @@ C
         PARAMETER       ( PI =
      &  3.1415926535897932384626433832795D0 )
         PARAMETER       ( TOL     = 1.0D-12 )
-        PARAMETER       ( TOLANTI = 1.0D-10 )
 C       -----------------------------------------------------------------------
 C       Input checks.
 C       -----------------------------------------------------------------------
@@ -524,38 +458,15 @@ C
             INFO = 6
             RETURN
           ENDIF
-C         ---------------------------------------------------------------
-C         SHAT x KHAT_R.
-C         ---------------------------------------------------------------
-          CROSS_SK(1) = SHAT(2)*KHAT_R(3)
-     &                 -SHAT(3)*KHAT_R(2)
-          CROSS_SK(2) = SHAT(3)*KHAT_R(1)
-     &                 -SHAT(1)*KHAT_R(3)
-          CROSS_SK(3) = SHAT(1)*KHAT_R(2)
-     &                 -SHAT(2)*KHAT_R(1)
-C
-          CROSS2 = CROSS_SK(1)*CROSS_SK(1)
-     &           + CROSS_SK(2)*CROSS_SK(2)
-     &           + CROSS_SK(3)*CROSS_SK(3)
-C
-          DOT_SK = SHAT(1)*KHAT_R(1)
-     &           + SHAT(2)*KHAT_R(2)
-     &           + SHAT(3)*KHAT_R(3)
-C
           DZ = DABS(DVEC(3))
 C         ---------------------------------------------------------------
-C         Exclude the exactly antiparallel pair as in the original code.
+C         Check the vertical stationary-phase direction difference.
 C         ---------------------------------------------------------------
-          IF (CROSS2 .LE. TOL .AND.
-     &        DOT_SK .LT. -1.0D0+TOLANTI) THEN
-            ACTIVE(IS) = .FALSE.
-            CYCLE
-          ENDIF
-          IF (CROSS2 .LE. TOL .OR. DZ .LE. TOL) THEN
+          IF (DZ .LE. TOL) THEN
             INFO = 4
             RETURN
           ENDIF
-          CR = DNORM*DNORM/(CROSS2*DZ)
+          CR = DNORM*DNORM/DZ
 C         ---------------------------------------------------------------
 C         Fresnel coefficients.
 C         ---------------------------------------------------------------
@@ -568,28 +479,12 @@ C
           RPAR = (MREL2*DCMPLX(COS_LOCAL,0.0D0)-ROOT_FRESNEL)
      &         / (MREL2*DCMPLX(COS_LOCAL,0.0D0)+ROOT_FRESNEL)
 C         ---------------------------------------------------------------
-C         Polarization products.
+C         Regularized polarization matrix.
 C         ---------------------------------------------------------------
-          PSPHI_K = EPHI_S(1)*KHAT_R(1) + EPHI_S(2)*KHAT_R(2)
-     &            + EPHI_S(3)*KHAT_R(3)
-          PSTHETA_K = ETHETA_S(1)*KHAT_R(1) + ETHETA_S(2)*KHAT_R(2)
-     &              + ETHETA_S(3)*KHAT_R(3)
-C
-          PRPHI_S = EPHI_R(1)*SHAT(1) + EPHI_R(2)*SHAT(2)
-     &            + EPHI_R(3)*SHAT(3)
-          PRTHETA_S = ETHETA_R(1)*SHAT(1) + ETHETA_R(2)*SHAT(2)
-     &              + ETHETA_R(3)*SHAT(3)
-C         ---------------------------------------------------------------
-C         Polarization matrix.
-C         ---------------------------------------------------------------
-          RBAR(1,1) = RPAR *PSPHI_K  *PRPHI_S
-     &              + RPERP*PSTHETA_K*PRTHETA_S
-          RBAR(1,2) = RPAR *PSTHETA_K*PRPHI_S
-     &              - RPERP*PSPHI_K  *PRTHETA_S
-          RBAR(2,1) = RPAR *PSPHI_K  *PRTHETA_S
-     &              - RPERP*PSTHETA_K*PRPHI_S
-          RBAR(2,2) = RPAR *PSTHETA_K*PRTHETA_S
-     &              + RPERP*PSPHI_K  *PRPHI_S
+          CALL GO_REGULAR_POLARIZATION
+     I       ( SHAT, KHAT_R, EPHI_S, ETHETA_S,
+     I         EPHI_R, ETHETA_R, RPERP, RPAR,
+     O         RBAR )
 C         ---------------------------------------------------------------
 C         Phase coefficients and direction-dependent prefactor.
 C         ---------------------------------------------------------------
@@ -643,3 +538,99 @@ C       -----------------------------------------------------------------------
         ENDDO
         RETURN
         END
+
+C     ******************************************************************
+      SUBROUTINE GO_REGULAR_POLARIZATION
+     I         ( SHAT, KHAT_R, EPHI_S, ETHETA_S,
+     I           EPHI_R, ETHETA_R, RPERP, RPAR,
+     O           RBAR )
+C     ------------------------------------------------------------------
+C     Compute the GO polarization matrix divided by |s x r|**2.
+C     The remaining scalar GO factor is |r-s|**2/abs(r_z-s_z).
+C     Use unit local s and p polarization vectors instead of dividing
+C     products of small direction cosines by |s x r|**2.
+C     At backscattering, use the normal-incidence limit directly.
+C     ------------------------------------------------------------------
+      IMPLICIT NONE
+      DOUBLE PRECISION SHAT(3), KHAT_R(3)
+      DOUBLE PRECISION EPHI_S(3), ETHETA_S(3)
+      DOUBLE PRECISION EPHI_R(3), ETHETA_R(3)
+      COMPLEX*16 RPERP, RPAR, RBAR(2,2)
+C
+      INTEGER I, J, K
+      DOUBLE PRECISION Q(3), PS(3), PR(3), QNORM
+      DOUBLE PRECISION D(3), DOTSR
+      DOUBLE PRECISION ES(3,2), ER(3,2)
+      DOUBLE PRECISION AS(2), AR(2), BS(2), BR(2), DOTER
+C
+      DO K = 1,3
+        ES(K,1) = EPHI_S(K)
+        ES(K,2) = ETHETA_S(K)
+        ER(K,1) = EPHI_R(K)
+        ER(K,2) = ETHETA_R(K)
+      ENDDO
+C     Form s x r using the smaller of r+s and r-s to avoid
+C     subtracting nearly equal products near collinear directions.
+C
+      DOTSR = 0.0D0
+      DO K = 1,3
+        DOTSR = DOTSR+SHAT(K)*KHAT_R(K)
+      ENDDO
+      DO K = 1,3
+        IF (DOTSR .LT. 0.0D0) THEN
+          D(K) = KHAT_R(K)+SHAT(K)
+        ELSE
+          D(K) = KHAT_R(K)-SHAT(K)
+        ENDIF
+      ENDDO
+      Q(1) = SHAT(2)*D(3)-SHAT(3)*D(2)
+      Q(2) = SHAT(3)*D(1)-SHAT(1)*D(3)
+      Q(3) = SHAT(1)*D(2)-SHAT(2)*D(1)
+      QNORM = DSQRT(Q(1)**2+Q(2)**2+Q(3)**2)
+C     ------------------------------------------------------------------
+C     For the antiparallel pair RPAR = -RPERP. The complete
+C     polarization operator has a basis-independent physical limit.
+C     Parallel directions have already been excluded by the caller.
+C     ------------------------------------------------------------------
+      IF (QNORM .LE. 1.0D-12) THEN
+        DO J = 1,2
+          DO I = 1,2
+            DOTER = 0.0D0
+            DO K = 1,3
+              DOTER = DOTER+ER(K,I)*ES(K,J)
+            ENDDO
+            RBAR(I,J) = -RPERP*DOTER
+          ENDDO
+        ENDDO
+        RETURN
+      ENDIF
+C
+      DO K = 1,3
+        Q(K) = Q(K)/QNORM
+      ENDDO
+      PS(1) = Q(2)*SHAT(3)-Q(3)*SHAT(2)
+      PS(2) = Q(3)*SHAT(1)-Q(1)*SHAT(3)
+      PS(3) = Q(1)*SHAT(2)-Q(2)*SHAT(1)
+      PR(1) = Q(2)*KHAT_R(3)-Q(3)*KHAT_R(2)
+      PR(2) = Q(3)*KHAT_R(1)-Q(1)*KHAT_R(3)
+      PR(3) = Q(1)*KHAT_R(2)-Q(2)*KHAT_R(1)
+C
+      DO I = 1,2
+        AS(I) = 0.0D0
+        AR(I) = 0.0D0
+        BS(I) = 0.0D0
+        BR(I) = 0.0D0
+        DO K = 1,3
+          AS(I) = AS(I)+ES(K,I)*PS(K)
+          AR(I) = AR(I)+ER(K,I)*PR(K)
+          BS(I) = BS(I)+ES(K,I)*Q(K)
+          BR(I) = BR(I)+ER(K,I)*Q(K)
+        ENDDO
+      ENDDO
+      DO J = 1,2
+        DO I = 1,2
+          RBAR(I,J) = -RPAR*AR(I)*AS(J)-RPERP*BR(I)*BS(J)
+        ENDDO
+      ENDDO
+      RETURN
+      END

@@ -108,8 +108,8 @@ C
 C           ---------------------------------------------------------------
 C           Compute analytically the derivatives of F_R at alpha=beta=0.
 C           ---------------------------------------------------------------
-            CALL COMPUTE_FMN_ANALYTICAL
-     I          ( SHAT, KHAT_R, MREL,
+            CALL SOLS_FMN_IN_BASIS
+     I          ( SHAT, EPHI_S, ETHETA_S, EPHI_R, ETHETA_R, MREL,
      O            F00, F10, F01, F20, F11, F02, IERR )
             IF (IERR .NE. 0) THEN
                 INFO = 4
@@ -304,8 +304,8 @@ C
 C         ---------------------------------------------------------------
 C         Derivatives of F_R at ALPHA=BETA=0.
 C         ---------------------------------------------------------------
-          CALL COMPUTE_FMN_ANALYTICAL
-     I       ( SHAT, KHAT_R(1,IS), MREL,
+          CALL SOLS_FMN_IN_BASIS
+     I       ( SHAT, EPHI_S, ETHETA_S, EPHI_R, ETHETA_R, MREL,
      O         F00, F10, F01, F20, F11, F02, IERR )
           IF (IERR .NE. 0) THEN
             INFO = 4
@@ -428,326 +428,118 @@ C       --- module arguments ---
         COMPLEX*16       F20(2,2), F11(2,2), F02(2,2)
         INTEGER          INFO
 C
-C       --- local variables ---
-        INTEGER          I, J, K, ETA
         DOUBLE PRECISION S(3), KR(3), SNORM, KNORM
-        DOUBLE PRECISION EPHIS(3), ETHETAS(3)
-        DOUBLE PRECISION EPHIR(3), ETHETAR(3)
-        DOUBLE PRECISION NDER(3,6), ADER(3,6)
-        DOUBLE PRECISION QDER(3,6), PDER(3,6), TDER(3,6)
-        DOUBLE PRECISION W0, WA, WB, WAA, WAB, WBB
-        DOUBLE PRECISION TMP1(3), TMP2(3), TINY
-        DOUBLE PRECISION AJET(2,6), BJET(2,6)
-        DOUBLE PRECISION CPHI(6), CTHETA(6)
-        DOUBLE PRECISION DPHI(6), DTHETA(6), UJETR(6)
-        COMPLEX*16       CJET(6), DJET(6), M2JET(6), ONEJET(6)
-        COMPLEX*16       NUMJET(6), DENJET(6)
-        COMPLEX*16       RPERP(6), RPAR(6)
-        COMPLEX*16       UJET(6), AC(6), BC(6)
-        COMPLEX*16       CCPHI(6), CCTHETA(6)
-        COMPLEX*16       DCPHI(6), DCTHETA(6)
-        COMPLEX*16       P1(6), P2(6), P3(6), P4(6)
-        COMPLEX*16       TERM1(6), TERM2(6), TERM3(6), TERM4(6)
-        COMPLEX*16       FPHI(2,6), FTHETA(2,6)
-        COMPLEX*16       ZZERO, ZONE
-C
-        PARAMETER       ( TINY = 1.0D-12 )
-        ZZERO = DCMPLX(0.0D0,0.0D0)
-        ZONE  = DCMPLX(1.0D0,0.0D0)
-        INFO  = 0
-C
-C       --- initialize outputs ---
-        DO I = 1, 2
-          DO J = 1, 2
-            F00(I,J) = ZZERO
-            F10(I,J) = ZZERO
-            F01(I,J) = ZZERO
-            F20(I,J) = ZZERO
-            F11(I,J) = ZZERO
-            F02(I,J) = ZZERO
-          END DO
-        END DO
-C
-C       --- normalize propagation directions ---
-        SNORM = DSQRT(SHAT(1)**2 + SHAT(2)**2 + SHAT(3)**2)
-        KNORM = DSQRT(KHAT_R(1)**2 + KHAT_R(2)**2 + KHAT_R(3)**2)
-        IF (SNORM .LE. TINY .OR. KNORM .LE. TINY) THEN
+        DOUBLE PRECISION EPHIS(3), ETHETAS(3), EPHIR(3), ETHETAR(3)
+C       The direction-only interface uses fixed transverse axes at a pole.
+        SNORM = NORM2(SHAT)
+        KNORM = NORM2(KHAT_R)
+        IF (MIN(SNORM,KNORM) .LE. 1.0D-12) THEN
           INFO = 1
+          F00 = 0
+          F10 = 0
+          F01 = 0
+          F20 = 0
+          F11 = 0
+          F02 = 0
           RETURN
-        END IF
-        DO I = 1, 3
-          S(I)  = SHAT(I)   / SNORM
-          KR(I) = KHAT_R(I) / KNORM
-        END DO
-C
-C       --- global spherical polarization bases ---
-        CALL DIRECTION_POLARIZATION_BASIS_FMN
-     I       ( S, EPHIS, ETHETAS )
-        CALL DIRECTION_POLARIZATION_BASIS_FMN
-     I       ( KR, EPHIR, ETHETAR )
-C
-C       --- derivatives of the surface normal at ALPHA=BETA=0 ---
-        DO K = 1, 6
-          DO I = 1, 3
-            NDER(I,K) = 0.0D0
-          END DO
-        END DO
-        NDER(3,1) = -1.0D0
-        NDER(1,2) =  1.0D0
-        NDER(2,3) =  1.0D0
-        NDER(3,4) =  1.0D0
-        NDER(3,6) =  1.0D0
-C
-C       --- a = s x n and its derivatives ---
-        DO K = 1, 6
-          CALL CROSS_PRODUCT_3D_FMN
-     I         ( S, NDER(1,K),
-     O           ADER(1,K) )
-        END DO
-C
-C       --- q = a / |a| and its derivatives ---
-        W0 = DSQRT(ADER(1,1)**2 + ADER(2,1)**2 + ADER(3,1)**2)
-        IF (W0 .LE. TINY) THEN
-          INFO = 2
-          RETURN
-        END IF
-        DO I = 1, 3
-          QDER(I,1) = ADER(I,1) / W0
-        END DO
-C
-        WA = QDER(1,1)*ADER(1,2)
-     &     + QDER(2,1)*ADER(2,2)
-     &     + QDER(3,1)*ADER(3,2)
-        WB = QDER(1,1)*ADER(1,3)
-     &     + QDER(2,1)*ADER(2,3)
-     &     + QDER(3,1)*ADER(3,3)
-C
-        DO I = 1, 3
-          QDER(I,2) = (ADER(I,2)-QDER(I,1)*WA)/W0
-          QDER(I,3) = (ADER(I,3)-QDER(I,1)*WB)/W0
-        END DO
-C
-        WAA = QDER(1,2)*ADER(1,2)
-     &      + QDER(2,2)*ADER(2,2)
-     &      + QDER(3,2)*ADER(3,2)
-     &      + QDER(1,1)*ADER(1,4)
-     &      + QDER(2,1)*ADER(2,4)
-     &      + QDER(3,1)*ADER(3,4)
-        WAB = QDER(1,3)*ADER(1,2)
-     &      + QDER(2,3)*ADER(2,2)
-     &      + QDER(3,3)*ADER(3,2)
-     &      + QDER(1,1)*ADER(1,5)
-     &      + QDER(2,1)*ADER(2,5)
-     &      + QDER(3,1)*ADER(3,5)
-        WBB = QDER(1,3)*ADER(1,3)
-     &      + QDER(2,3)*ADER(2,3)
-     &      + QDER(3,3)*ADER(3,3)
-     &      + QDER(1,1)*ADER(1,6)
-     &      + QDER(2,1)*ADER(2,6)
-     &      + QDER(3,1)*ADER(3,6)
-C
-        DO I = 1, 3
-          QDER(I,4) = ADER(I,4)/W0
-     &                -2.0D0*ADER(I,2)*WA/W0**2
-     &                -ADER(I,1)*WAA/W0**2
-     &                +2.0D0*ADER(I,1)*WA*WA/W0**3
-          QDER(I,5) = ADER(I,5)/W0
-     &                -ADER(I,2)*WB/W0**2
-     &                -ADER(I,3)*WA/W0**2
-     &                -ADER(I,1)*WAB/W0**2
-     &                +2.0D0*ADER(I,1)*WA*WB/W0**3
-          QDER(I,6) = ADER(I,6)/W0
-     &                -2.0D0*ADER(I,3)*WB/W0**2
-     &                -ADER(I,1)*WBB/W0**2
-     &                +2.0D0*ADER(I,1)*WB*WB/W0**3
-        END DO
-C
-C       --- p = q x s ---
-        DO K = 1, 6
-          CALL CROSS_PRODUCT_3D_FMN
-     I         ( QDER(1,K), S,
-     O           PDER(1,K) )
-        END DO
-C
-C       --- t = n x q and its derivatives ---
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,1),QDER(1,1),TDER(1,1))
-C
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,2),QDER(1,1),TMP1)
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,1),QDER(1,2),TMP2)
-        DO I = 1, 3
-          TDER(I,2) = TMP1(I) + TMP2(I)
-        END DO
-C
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,3),QDER(1,1),TMP1)
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,1),QDER(1,3),TMP2)
-        DO I = 1, 3
-          TDER(I,3) = TMP1(I) + TMP2(I)
-        END DO
-C
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,4),QDER(1,1),TDER(1,4))
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,2),QDER(1,2),TMP1)
-        DO I = 1, 3
-          TDER(I,4) = TDER(I,4) + 2.0D0*TMP1(I)
-        END DO
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,1),QDER(1,4),TMP1)
-        DO I = 1, 3
-          TDER(I,4) = TDER(I,4) + TMP1(I)
-        END DO
-C
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,5),QDER(1,1),TDER(1,5))
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,2),QDER(1,3),TMP1)
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,3),QDER(1,2),TMP2)
-        DO I = 1, 3
-          TDER(I,5) = TDER(I,5) + TMP1(I) + TMP2(I)
-        END DO
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,1),QDER(1,5),TMP1)
-        DO I = 1, 3
-          TDER(I,5) = TDER(I,5) + TMP1(I)
-        END DO
-C
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,6),QDER(1,1),TDER(1,6))
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,3),QDER(1,3),TMP1)
-        DO I = 1, 3
-          TDER(I,6) = TDER(I,6) + 2.0D0*TMP1(I)
-        END DO
-        CALL CROSS_PRODUCT_3D_FMN(NDER(1,1),QDER(1,6),TMP1)
-        DO I = 1, 3
-          TDER(I,6) = TDER(I,6) + TMP1(I)
-        END DO
-C
-C       --- scalar real derivative jets ---
-        DO K = 1, 6
-          AJET(1,K) = EPHIS(1)*PDER(1,K)
-     &                +EPHIS(2)*PDER(2,K)
-     &                +EPHIS(3)*PDER(3,K)
-          BJET(1,K) = EPHIS(1)*QDER(1,K)
-     &                +EPHIS(2)*QDER(2,K)
-     &                +EPHIS(3)*QDER(3,K)
-          AJET(2,K) = ETHETAS(1)*PDER(1,K)
-     &                +ETHETAS(2)*PDER(2,K)
-     &                +ETHETAS(3)*PDER(3,K)
-          BJET(2,K) = ETHETAS(1)*QDER(1,K)
-     &                +ETHETAS(2)*QDER(2,K)
-     &                +ETHETAS(3)*QDER(3,K)
-C
-          CPHI(K)   = EPHIR(1)*QDER(1,K)
-     &                +EPHIR(2)*QDER(2,K)
-     &                +EPHIR(3)*QDER(3,K)
-          CTHETA(K) = ETHETAR(1)*QDER(1,K)
-     &                +ETHETAR(2)*QDER(2,K)
-     &                +ETHETAR(3)*QDER(3,K)
-          DPHI(K)   = EPHIR(1)*TDER(1,K)
-     &                +EPHIR(2)*TDER(2,K)
-     &                +EPHIR(3)*TDER(3,K)
-          DTHETA(K) = ETHETAR(1)*TDER(1,K)
-     &                +ETHETAR(2)*TDER(2,K)
-     &                +ETHETAR(3)*TDER(3,K)
-C
-          UJETR(K)  = NDER(1,K)*S(1)
-     &                +NDER(2,K)*S(2)
-     &                +NDER(3,K)*S(3)
-        END DO
-C
-C       --- c = -n.s and its derivative jet ---
-        DO K = 1, 6
-          CJET(K) = DCMPLX(-UJETR(K),0.0D0)
-          UJET(K) = DCMPLX( UJETR(K),0.0D0)
-          ONEJET(K) = ZZERO
-          M2JET(K)  = ZZERO
-        END DO
-        ONEJET(1) = ZONE
-        M2JET(1)  = MREF*MREF - ZONE
-C
-C       --- d = SQRT(m^2 - 1 + c^2) ---
-        CALL CJET_MUL_FMN(CJET,CJET,NUMJET)
-        CALL CJET_ADD_FMN(M2JET,NUMJET,DENJET)
-        CALL CJET_SQRT_FMN(DENJET,DJET,INFO)
-        IF (INFO .NE. 0) THEN
-          INFO = 3
-          RETURN
-        END IF
-C
-C       --- r_perp = (c-d)/(c+d) ---
-        CALL CJET_SUB_FMN(CJET,DJET,NUMJET)
-        CALL CJET_ADD_FMN(CJET,DJET,DENJET)
-        CALL CJET_DIV_FMN(NUMJET,DENJET,RPERP,INFO)
-        IF (INFO .NE. 0) THEN
-          INFO = 3
-          RETURN
-        END IF
-C
-C       --- r_parallel = (m^2 c-d)/(m^2 c+d) ---
-        CALL CJET_SCALE_FMN(CJET,MREF*MREF,P1)
-        CALL CJET_SUB_FMN(P1,DJET,NUMJET)
-        CALL CJET_ADD_FMN(P1,DJET,DENJET)
-        CALL CJET_DIV_FMN(NUMJET,DENJET,RPAR,INFO)
-        IF (INFO .NE. 0) THEN
-          INFO = 3
-          RETURN
-        END IF
-C
-C       --- assemble the two output rows for eta=phi,theta ---
-        DO ETA = 1, 2
-          DO K = 1, 6
-            AC(K)      = DCMPLX(AJET(ETA,K),0.0D0)
-            BC(K)      = DCMPLX(BJET(ETA,K),0.0D0)
-            CCPHI(K)   = DCMPLX(CPHI(K),0.0D0)
-            CCTHETA(K) = DCMPLX(CTHETA(K),0.0D0)
-            DCPHI(K)   = DCMPLX(DPHI(K),0.0D0)
-            DCTHETA(K) = DCMPLX(DTHETA(K),0.0D0)
-          END DO
-C
-C         P1 = 1-r_parallel, P2 = 1+r_perp,
-C         P3 = 1-r_perp,     P4 = 1+r_parallel.
-c
-          CALL CJET_SUB_FMN(ONEJET,RPAR,P1)
-          CALL CJET_ADD_FMN(ONEJET,RPERP,P2)
-          CALL CJET_SUB_FMN(ONEJET,RPERP,P3)
-          CALL CJET_ADD_FMN(ONEJET,RPAR,P4)
-C
-C         F_phi,eta = P1*u*A*Ctheta + P2*B*Dtheta
-C                   - P3*u*B*Cphi   + P4*A*Dphi.
-c
-          CALL CJET_MUL4_FMN(P1,UJET,AC,CCTHETA,TERM1)
-          CALL CJET_MUL3_FMN(P2,BC,DCTHETA,TERM2)
-          CALL CJET_MUL4_FMN(P3,UJET,BC,CCPHI,TERM3)
-          CALL CJET_MUL3_FMN(P4,AC,DCPHI,TERM4)
-          DO K = 1, 6
-            FPHI(ETA,K) = TERM1(K) + TERM2(K)
-     &                    -TERM3(K) + TERM4(K)
-          END DO
-C
-C         F_theta,eta = -P3*u*B*Ctheta + P4*A*Dtheta
-C                     - P1*u*A*Cphi   - P2*B*Dphi.
-c
-          CALL CJET_MUL4_FMN(P3,UJET,BC,CCTHETA,TERM1)
-          CALL CJET_MUL3_FMN(P4,AC,DCTHETA,TERM2)
-          CALL CJET_MUL4_FMN(P1,UJET,AC,CCPHI,TERM3)
-          CALL CJET_MUL3_FMN(P2,BC,DCPHI,TERM4)
-          DO K = 1, 6
-            FTHETA(ETA,K) = -TERM1(K) + TERM2(K)
-     &                      -TERM3(K) - TERM4(K)
-          END DO
-        END DO
-C
-C       --- copy derivative jets to the six matrices ---
-        DO ETA = 1, 2
-          F00(1,ETA) = FPHI(ETA,1)
-          F10(1,ETA) = FPHI(ETA,2)
-          F01(1,ETA) = FPHI(ETA,3)
-          F20(1,ETA) = FPHI(ETA,4)
-          F11(1,ETA) = FPHI(ETA,5)
-          F02(1,ETA) = FPHI(ETA,6)
-C
-          F00(2,ETA) = FTHETA(ETA,1)
-          F10(2,ETA) = FTHETA(ETA,2)
-          F01(2,ETA) = FTHETA(ETA,3)
-          F20(2,ETA) = FTHETA(ETA,4)
-          F11(2,ETA) = FTHETA(ETA,5)
-          F02(2,ETA) = FTHETA(ETA,6)
-        END DO
-C
+        ENDIF
+        S = SHAT/SNORM
+        KR = KHAT_R/KNORM
+        CALL DIRECTION_POLARIZATION_BASIS_FMN(S,EPHIS,ETHETAS)
+        CALL DIRECTION_POLARIZATION_BASIS_FMN(KR,EPHIR,ETHETAR)
+        CALL SOLS_FMN_IN_BASIS
+     I    ( S, EPHIS, ETHETAS, EPHIR, ETHETAR, MREF,
+     O      F00, F10, F01, F20, F11, F02, INFO )
+        END
+
+        SUBROUTINE SOLS_FMN_IN_BASIS
+     I    ( S, EPHIS, ETHETAS, EPHIR, ETHETAR, MREF,
+     O      F00, F10, F01, F20, F11, F02, INFO )
+C       Differentiate the complete Kirchhoff kernel in the requested
+C       incident and scattered bases. Each jet holds the value, a, b,
+C       aa, ab and bb derivatives at zero slope (no factorials).
+        IMPLICIT NONE
+        DOUBLE PRECISION S(3), EPHIS(3), ETHETAS(3), EPHIR(3),
+     &                   ETHETAR(3), N(3,6), SXN(3,6), E(3), SXE(3)
+        COMPLEX*16 MREF, M2, F00(2,2), F10(2,2), F01(2,2),
+     &             F20(2,2), F11(2,2), F02(2,2)
+        COMPLEX*16 C(6), D(6), ONE(6), DEN_S(6), DEN_P(6), TMP(6),
+     &             RS(6), RP(6), C_RATIO(6), C_PLUS(6), C_MINUS(6),
+     &             EN(6), EQ(6), FACTOR(6), ALONG_V(6), ALONG_W(6),
+     &             PART_V(6), PART_W(6), V(6), W(6), F(2,2,6)
+        INTEGER I, J, K, INFO
+
+        N = 0.0D0
+        N(3,1) = -1.0D0
+        N(1,2) = 1.0D0
+        N(2,3) = 1.0D0
+        N(3,4) = 1.0D0
+        N(3,6) = 1.0D0
+        DO K=1,6
+          C(K) = -DOT_PRODUCT(S,N(:,K))
+          CALL CROSS_PRODUCT_3D_FMN(S,N(1,K),SXN(1,K))
+        ENDDO
+        ONE = 0
+        ONE(1) = 1
+        M2 = MREF*MREF
+        CALL CJET_MUL_FMN(C,C,TMP)
+        TMP(1) = TMP(1)+M2-1.0D0
+        CALL CJET_SQRT_FMN(TMP,D,INFO)
+        IF (INFO .NE. 0) GOTO 900
+        DEN_S = C+D
+        DEN_P = M2*C+D
+        CALL CJET_DIV_FMN(C-D,DEN_S,RS,INFO)
+        IF (INFO .NE. 0) GOTO 900
+        CALL CJET_DIV_FMN(M2*C-D,DEN_P,RP,INFO)
+        IF (INFO .NE. 0) GOTO 900
+C       (rs+rp)/(1-c*c) = -2*(m*m-1)/[(c+d)*(m*m*c+d)].
+C       The right hand side stays regular as c approaches one.
+        CALL CJET_MUL_FMN(DEN_S,DEN_P,TMP)
+        CALL CJET_DIV_FMN((-2.0D0*(M2-1.0D0))*C,TMP,C_RATIO,INFO)
+        IF (INFO .NE. 0) GOTO 900
+        CALL CJET_MUL_FMN(C,ONE+RS,C_PLUS)
+        CALL CJET_MUL_FMN(C,ONE-RS,C_MINUS)
+        F = 0
+        DO J=1,2
+          IF (J .EQ. 1) THEN
+            E = EPHIS
+          ELSE
+            E = ETHETAS
+          ENDIF
+          CALL CROSS_PRODUCT_3D_FMN(S,E,SXE)
+          DO K=1,6
+            EN(K) = DOT_PRODUCT(E,N(:,K))
+            EQ(K) = DOT_PRODUCT(E,SXN(:,K))
+          ENDDO
+          CALL CJET_MUL_FMN(C_RATIO,EN,FACTOR)
+          CALL CJET_MUL_FMN(ONE+RS,EQ,ALONG_V)
+          CALL CJET_MUL_FMN(ONE+RP,EN,ALONG_W)
+C         Write the local traces using n+c*s and s x n. Neither
+C         transverse vector requires normalization at normal incidence.
+          DO I=1,3
+            CALL CJET_MUL_FMN(FACTOR,DCMPLX(SXN(I,:),0.0D0),PART_V)
+            TMP = N(I,:)+C*S(I)
+            CALL CJET_MUL_FMN(FACTOR,TMP,PART_W)
+            V = -C_PLUS*SXE(I)+PART_V+ALONG_V*S(I)
+            W = C_MINUS*E(I)+PART_W+ALONG_W*S(I)
+            F(1,J,:) = F(1,J,:)+ETHETAR(I)*V+EPHIR(I)*W
+            F(2,J,:) = F(2,J,:)+ETHETAR(I)*W-EPHIR(I)*V
+          ENDDO
+        ENDDO
+        F00 = F(:,:,1)
+        F10 = F(:,:,2)
+        F01 = F(:,:,3)
+        F20 = F(:,:,4)
+        F11 = F(:,:,5)
+        F02 = F(:,:,6)
         RETURN
+  900   INFO = 3
+        F00 = 0
+        F10 = 0
+        F01 = 0
+        F20 = 0
+        F11 = 0
+        F02 = 0
         END
 C       ***********************************************************************
         SUBROUTINE DIRECTION_POLARIZATION_BASIS_FMN

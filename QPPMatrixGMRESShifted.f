@@ -90,7 +90,8 @@ C
       LOGICAL PRINTOUT
 C
       PARAMETER       ( PI = 3.141592653589793238462643D0 )
-      PARAMETER       ( ATOL = 1.0D-10 )
+      PARAMETER       ( ATOL = 0.0D0 )
+C     The public solver specifies RTOL only. Its RHS scales as area.
 C
       PRINTOUT = .FALSE.
 C     ------------------------------------------------------------------
@@ -1718,7 +1719,8 @@ C     --- matrix-free surface work arrays ---
      &                 SA(:,:,:), SB(:,:,:)
 C
       PARAMETER       ( PI = 3.141592653589793238462643D0 )
-      PARAMETER       ( ATOL = 1.0D-10 )
+      PARAMETER       ( ATOL = 0.0D0 )
+C     The public solver specifies RTOL only. Its RHS scales as area.
 C
 C     ------------------------------------------------------------------
 C     Initialization.

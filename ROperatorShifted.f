@@ -351,9 +351,12 @@ C
             END DO
          END DO
 C
+C        The N-wave coefficient is -G in the field expansion.
+C        Consequently, the theta-polarized row has the opposite sign
+C        of the phi-polarized prefactor (see Eq. (41) of the paper).
          DO NU = 1,2
             R21OBS(1,NU,IOBS) = -PREF*SUM1(NU)
-            R21OBS(2,NU,IOBS) = -PREF*SUM2(NU)
+            R21OBS(2,NU,IOBS) =  PREF*SUM2(NU)
          END DO
 C
   700    CONTINUE

@@ -14,7 +14,6 @@ C          INFO = 0 : successful completion
 C          INFO = 1 : invalid dimensions or wavelength
 C          INFO = 2 : invalid Cartesian grid spacing
 C          INFO = 3 : invalid reflected direction
-C          INFO = 4 : degenerate local polarization basis
 C          INFO = 5 : invalid surface normal
 C       -----------------------------------------------------------------------
         IMPLICIT NONE
@@ -136,8 +135,10 @@ C                   --- local shadowing condition ---
      O                    QHAT )
                     QNORM = DSQRT(QHAT(1)**2+QHAT(2)**2+QHAT(3)**2)
                     IF (QNORM .LE. TOL) THEN
-                        INFO = 4
-                        RETURN
+C                       At local normal incidence any transverse unit
+C                       vector gives the same complete Fresnel dyadic.
+                        QHAT = EPHI_S
+                        QNORM = 1.0D0
                     ENDIF
                     QHAT(1) = QHAT(1)/QNORM
                     QHAT(2) = QHAT(2)/QNORM
@@ -229,7 +230,6 @@ C          INFO = 0 : successful completion
 C          INFO = 1 : invalid dimensions or wavelength
 C          INFO = 2 : invalid Cartesian grid spacing
 C          INFO = 3 : invalid reflected direction
-C          INFO = 4 : degenerate local polarization basis
 C          INFO = 5 : invalid surface normal
 C       -----------------------------------------------------------------------
         IMPLICIT NONE
@@ -409,21 +409,23 @@ C           -------------------------------------------------------------
             Q3 = SHAT(1)*N2-SHAT(2)*N1
             QNORM = DSQRT(Q1*Q1+Q2*Q2+Q3*Q3)
             IF (QNORM .LE. TOL) THEN
-              INFO = 4
-              RETURN
+              Q1 = EPHI_S(1)
+              Q2 = EPHI_S(2)
+              Q3 = EPHI_S(3)
+              QNORM = 1.0D0
             ENDIF
             QINV = 1.0D0/QNORM
             Q1 = Q1*QINV
             Q2 = Q2*QINV
             Q3 = Q3*QINV
 C
-            P1 = (N1-NDOTS*SHAT(1))*QINV
-            P2 = (N2-NDOTS*SHAT(2))*QINV
-            P3 = (N3-NDOTS*SHAT(3))*QINV
+            P1 = Q2*SHAT(3)-Q3*SHAT(2)
+            P2 = Q3*SHAT(1)-Q1*SHAT(3)
+            P3 = Q1*SHAT(2)-Q2*SHAT(1)
 C
-            XQ1 = (SHAT(1)-NDOTS*N1)*QINV
-            XQ2 = (SHAT(2)-NDOTS*N2)*QINV
-            XQ3 = (SHAT(3)-NDOTS*N3)*QINV
+            XQ1 = N2*Q3-N3*Q2
+            XQ2 = N3*Q1-N1*Q3
+            XQ3 = N1*Q2-N2*Q1
 C           -------------------------------------------------------------
 C                          Fresnel coefficients.
 C           -------------------------------------------------------------

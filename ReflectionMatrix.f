@@ -134,14 +134,14 @@ C
 C     ------------------------------------------------------------------
 C     Parameters defining the regular angular subset.
 C
-C     CROSS2_MIN excludes the singular antiparallel/collinear GO pairs.
+C     CROSS2_MIN is zero: GO backscattering is regularized.
 C     DZ_MIN excludes stationary-phase geometries with vanishing
 C     vertical direction difference.
 C     ------------------------------------------------------------------
       REAL*8    MU_INC_PLOT, MU_SCAT_PLOT
       REAL*8    MU_INC_ERR, MU_SCAT_ERR
       REAL*8    CROSS2_MIN, DZ_MIN
-      PARAMETER ( CROSS2_MIN = 1.0D-4 )
+      PARAMETER ( CROSS2_MIN = 0.0D0 )
       PARAMETER ( DZ_MIN     = 1.0D-4 )
 C
       PI      = DACOS(-1.0D0)
@@ -880,7 +880,7 @@ C     Write the 2-D plotting files.
 C     ------------------------------------------------------------------
       IF (DO_KA) THEN
         FILENAME = 'Results/Reflection2D_KA_MC.dat'
-        CALL WRITE_REFLECTION_2D_DATA
+        CALL WRITE_REFLECTION_2D_CONVENTION
      I     ( FILENAME,
      I       'Monte-Carlo Kirchhoff',
      I       NDO2, IDOI_PLOT,
@@ -888,13 +888,13 @@ C     ------------------------------------------------------------------
      I       NMU, NPHI, NPHI0, THETA, PHI, IDOMAP,
      I       RMAT_KA_MC,
      I       MU_INC_PLOT, MU_SCAT_PLOT,
-     I       CROSS2_MIN, DZ_MIN )
+     I       CROSS2_MIN, DZ_MIN , IREFCONV )
       ELSE
         CALL SYSTEM('rm -f Results/Reflection2D_KA_MC.dat')
       ENDIF
       IF (DO_SOLS) THEN
         FILENAME = 'Results/Reflection2D_SOLS_MC.dat'
-        CALL WRITE_REFLECTION_2D_DATA
+        CALL WRITE_REFLECTION_2D_CONVENTION
      I     ( FILENAME,
      I       'Monte-Carlo second-order slope approximation',
      I       NDO2, IDOI_PLOT,
@@ -902,7 +902,7 @@ C     ------------------------------------------------------------------
      I       NMU, NPHI, NPHI0, THETA, PHI, IDOMAP,
      I       RMAT_SOLS_MC,
      I       MU_INC_PLOT, MU_SCAT_PLOT,
-     I       CROSS2_MIN, DZ_MIN )
+     I       CROSS2_MIN, DZ_MIN , IREFCONV )
       ELSE
         CALL SYSTEM('rm -f Results/Reflection2D_SOLS_MC.dat')
       ENDIF
@@ -910,7 +910,7 @@ C
 C     RMAT_GO_MC contains GO(MC) in Case 2 and GO_GAUSSIAN in Case 3.
       IF (DO_GO) THEN
         FILENAME = 'Results/Reflection2D_GO_MC.dat'
-        CALL WRITE_REFLECTION_2D_DATA
+        CALL WRITE_REFLECTION_2D_CONVENTION
      I     ( FILENAME,
      I       GO_TITLE,
      I       NDO2, IDOI_PLOT,
@@ -918,13 +918,13 @@ C     RMAT_GO_MC contains GO(MC) in Case 2 and GO_GAUSSIAN in Case 3.
      I       NMU, NPHI, NPHI0, THETA, PHI, IDOMAP,
      I       RMAT_GO_MC,
      I       MU_INC_PLOT, MU_SCAT_PLOT,
-     I       CROSS2_MIN, DZ_MIN )
+     I       CROSS2_MIN, DZ_MIN , IREFCONV )
       ELSE
         CALL SYSTEM('rm -f Results/Reflection2D_GO_MC.dat')
       ENDIF
       IF (DO_GO_STAT) THEN
         FILENAME = 'Results/Reflection2D_GO_STAT.dat'
-        CALL WRITE_REFLECTION_2D_DATA
+        CALL WRITE_REFLECTION_2D_CONVENTION
      I     ( FILENAME,
      I       'Analytical geometrical optics',
      I       NDO2, IDOI_PLOT,
@@ -932,7 +932,7 @@ C     RMAT_GO_MC contains GO(MC) in Case 2 and GO_GAUSSIAN in Case 3.
      I       NMU, NPHI, NPHI0, THETA, PHI, IDOMAP,
      I       RMAT_GO_STAT,
      I       MU_INC_PLOT, MU_SCAT_PLOT,
-     I       CROSS2_MIN, DZ_MIN )
+     I       CROSS2_MIN, DZ_MIN , IREFCONV )
       ELSE
         CALL SYSTEM('rm -f Results/Reflection2D_GO_STAT.dat')
       ENDIF
@@ -942,35 +942,7 @@ C       ICASE = 1 : KA(MC)       / SOLS(MC)
 C       ICASE = 2 : KA(MC)       / GO(MC)
 C       ICASE = 3 : GO_GAUSSIAN  / GO_STATISTICAL
 C     ------------------------------------------------------------------
-      IF (ICASE .EQ. 1) THEN
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=1" -p GnuPlot/R11_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=1" -p GnuPlot/R12_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=1" -p GnuPlot/R21_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=1" -p GnuPlot/R22_2D.plt')
-      ELSE IF (ICASE .EQ. 2) THEN
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=2" -p GnuPlot/R11_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=2" -p GnuPlot/R12_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=2" -p GnuPlot/R21_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=2" -p GnuPlot/R22_2D.plt')
-      ELSE IF (ICASE .EQ. 3) THEN
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=3" -p GnuPlot/R11_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=3" -p GnuPlot/R12_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=3" -p GnuPlot/R21_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=3" -p GnuPlot/R22_2D.plt')
-
-      ENDIF
+      CALL PLOT_ROUGH_REFLECTION_MATRICES(ICASE)
 C     ------------------------------------------------------------------
 C     Deallocate.
 C     ------------------------------------------------------------------
@@ -1099,14 +1071,14 @@ C
 C     ------------------------------------------------------------------
 C     Parameters defining the regular angular subset.
 C
-C     CROSS2_MIN excludes the singular antiparallel/collinear GO pairs.
+C     CROSS2_MIN is zero: GO backscattering is regularized.
 C     DZ_MIN excludes stationary-phase geometries with vanishing
 C     vertical direction difference.
 C     ------------------------------------------------------------------
       REAL*8    MU_INC_PLOT, MU_SCAT_PLOT
       REAL*8    MU_INC_ERR, MU_SCAT_ERR
       REAL*8    CROSS2_MIN, DZ_MIN
-      PARAMETER ( CROSS2_MIN = 1.0D-4 )
+      PARAMETER ( CROSS2_MIN = 0.0D0 )
       PARAMETER ( DZ_MIN     = 1.0D-4 )
 C
       PI      = DACOS(-1.0D0)
@@ -1763,7 +1735,7 @@ C     Write the 2-D plotting files.
 C     ------------------------------------------------------------------
       IF (DO_KA) THEN
         FILENAME = 'Results/Reflection2D_KA_MC.dat'
-        CALL WRITE_REFLECTION_2D_DATA
+        CALL WRITE_REFLECTION_2D_CONVENTION
      I     ( FILENAME,
      I       'Monte-Carlo Kirchhoff',
      I       NDO2, IDOI_PLOT,
@@ -1771,13 +1743,13 @@ C     ------------------------------------------------------------------
      I       NMU, NPHI, NPHI0, THETA, PHI, IDOMAP,
      I       RMAT_KA_MC,
      I       MU_INC_PLOT, MU_SCAT_PLOT,
-     I       CROSS2_MIN, DZ_MIN )
+     I       CROSS2_MIN, DZ_MIN , IREFCONV )
       ELSE
         CALL SYSTEM('rm -f Results/Reflection2D_KA_MC.dat')
       ENDIF
       IF (DO_SOLS) THEN
         FILENAME = 'Results/Reflection2D_SOLS_MC.dat'
-        CALL WRITE_REFLECTION_2D_DATA
+        CALL WRITE_REFLECTION_2D_CONVENTION
      I     ( FILENAME,
      I       'Monte-Carlo second-order slope approximation',
      I       NDO2, IDOI_PLOT,
@@ -1785,7 +1757,7 @@ C     ------------------------------------------------------------------
      I       NMU, NPHI, NPHI0, THETA, PHI, IDOMAP,
      I       RMAT_SOLS_MC,
      I       MU_INC_PLOT, MU_SCAT_PLOT,
-     I       CROSS2_MIN, DZ_MIN )
+     I       CROSS2_MIN, DZ_MIN , IREFCONV )
       ELSE
         CALL SYSTEM('rm -f Results/Reflection2D_SOLS_MC.dat')
       ENDIF
@@ -1793,7 +1765,7 @@ C
 C     RMAT_GO_MC contains GO(MC) in Case 2 and GO_GAUSSIAN in Case 3.
       IF (DO_GO) THEN
         FILENAME = 'Results/Reflection2D_GO_MC.dat'
-        CALL WRITE_REFLECTION_2D_DATA
+        CALL WRITE_REFLECTION_2D_CONVENTION
      I     ( FILENAME,
      I       GO_TITLE,
      I       NDO2, IDOI_PLOT,
@@ -1801,13 +1773,13 @@ C     RMAT_GO_MC contains GO(MC) in Case 2 and GO_GAUSSIAN in Case 3.
      I       NMU, NPHI, NPHI0, THETA, PHI, IDOMAP,
      I       RMAT_GO_MC,
      I       MU_INC_PLOT, MU_SCAT_PLOT,
-     I       CROSS2_MIN, DZ_MIN )
+     I       CROSS2_MIN, DZ_MIN , IREFCONV )
       ELSE
         CALL SYSTEM('rm -f Results/Reflection2D_GO_MC.dat')
       ENDIF
       IF (DO_GO_STAT) THEN
         FILENAME = 'Results/Reflection2D_GO_STAT.dat'
-        CALL WRITE_REFLECTION_2D_DATA
+        CALL WRITE_REFLECTION_2D_CONVENTION
      I     ( FILENAME,
      I       'Analytical geometrical optics',
      I       NDO2, IDOI_PLOT,
@@ -1815,7 +1787,7 @@ C     RMAT_GO_MC contains GO(MC) in Case 2 and GO_GAUSSIAN in Case 3.
      I       NMU, NPHI, NPHI0, THETA, PHI, IDOMAP,
      I       RMAT_GO_STAT,
      I       MU_INC_PLOT, MU_SCAT_PLOT,
-     I       CROSS2_MIN, DZ_MIN )
+     I       CROSS2_MIN, DZ_MIN , IREFCONV )
       ELSE
         CALL SYSTEM('rm -f Results/Reflection2D_GO_STAT.dat')
       ENDIF
@@ -1825,35 +1797,7 @@ C       ICASE = 1 : KA(MC)       / SOLS(MC)
 C       ICASE = 2 : KA(MC)       / GO(MC)
 C       ICASE = 3 : GO_GAUSSIAN  / GO_STATISTICAL
 C     ------------------------------------------------------------------
-      IF (ICASE .EQ. 1) THEN
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=1" -p GnuPlot/R11_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=1" -p GnuPlot/R12_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=1" -p GnuPlot/R21_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=1" -p GnuPlot/R22_2D.plt')
-      ELSE IF (ICASE .EQ. 2) THEN
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=2" -p GnuPlot/R11_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=2" -p GnuPlot/R12_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=2" -p GnuPlot/R21_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=2" -p GnuPlot/R22_2D.plt')
-      ELSE IF (ICASE .EQ. 3) THEN
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=3" -p GnuPlot/R11_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=3" -p GnuPlot/R12_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=3" -p GnuPlot/R21_2D.plt')
-        CALL SYSTEM(
-     &   'gnuplot -e "ICASE=3" -p GnuPlot/R22_2D.plt')
-
-      ENDIF
+      CALL PLOT_ROUGH_REFLECTION_MATRICES(ICASE)
 C     ------------------------------------------------------------------
 C     Deallocate.
 C     ------------------------------------------------------------------
@@ -1866,6 +1810,34 @@ C
       IF (ALLOCATED(RMAT_GO_MC)) DEALLOCATE(RMAT_GO_MC)
       IF (ALLOCATED(RMAT_GO_STAT)) DEALLOCATE(RMAT_GO_STAT)
       RETURN
+      END
+C     ******************************************************************
+      SUBROUTINE PLOT_ROUGH_REFLECTION_MATRICES(ICASE)
+C     Save each rendered comparison under its original name and a
+C     case-specific name, so successive cases can be compared.
+      IMPLICIT NONE
+      INTEGER ICASE,J,ISTAT
+      CHARACTER*3 ELEMENT(4)
+      CHARACTER*9 CASE_TAG(3)
+      CHARACTER*12 OPTIONS
+      CHARACTER*40 BASE
+      DATA ELEMENT /'R11','R12','R21','R22'/
+      DATA CASE_TAG /'KA-SOLS','KA-GO','GO-GOSTAT'/
+      WRITE(OPTIONS,'(A,I1,A)') '-e "ICASE=',ICASE,'"'
+      DO J=1,4
+         CALL SYSTEM('gnuplot '//TRIM(OPTIONS)//' GnuPlot/'//
+     &               ELEMENT(J)//'_2D.plt',ISTAT)
+         IF (ISTAT .NE. 0) THEN
+            WRITE(6,'(3A,I8)') 'Plot failed: ',ELEMENT(J),
+     &                          '_2D.plt  status = ',ISTAT
+            CYCLE
+         ENDIF
+         BASE='Results/'//ELEMENT(J)//'_2D_comparison'
+         CALL SYSTEM('cp '//TRIM(BASE)//'.png '//TRIM(BASE)//
+     &               TRIM(CASE_TAG(ICASE))//'.png',ISTAT)
+         IF (ISTAT .NE. 0) WRITE(6,'(3A,I8)')
+     &      'Could not copy ',TRIM(BASE),'.png  status = ',ISTAT
+      END DO
       END
 C     ******************************************************************
 C
@@ -4104,6 +4076,45 @@ C     ******************************************************************
      I           RMAT,
      I           MU_INC_MIN, MU_SCAT_MIN,
      I           CROSS2_MIN, DZ_MIN )
+C     The original plotting interface uses the native convention.
+      IMPLICIT NONE
+C
+C     --- module arguments ---
+      CHARACTER*72  FILENAME
+      CHARACTER*(*) METHOD
+C
+      INTEGER       NDO2, IDOI_PLOT
+      INTEGER       NMU, NPHI
+      INTEGER       NPHI0(NMU)
+      INTEGER       IDOMAP(NMU,NPHI)
+C
+      REAL*8        THETA_MAXDO
+      REAL*8        THETAUP(NDO2), PHIUP(NDO2)
+      REAL*8        THETADOWN(NDO2)
+      REAL*8        THETA(NMU), PHI(NMU,NPHI)
+      REAL*8        RMAT(4,4,NDO2,NDO2)
+C
+      REAL*8        MU_INC_MIN, MU_SCAT_MIN
+      REAL*8        CROSS2_MIN, DZ_MIN
+C
+      CALL WRITE_REFLECTION_2D_CONVENTION
+     I         ( FILENAME, METHOD,
+     I           NDO2, IDOI_PLOT,
+     I           THETA_MAXDO, THETAUP, PHIUP, THETADOWN,
+     I           NMU, NPHI, NPHI0, THETA, PHI, IDOMAP,
+     I           RMAT,
+     I           MU_INC_MIN, MU_SCAT_MIN,
+     I           CROSS2_MIN, DZ_MIN, 1 )
+      END
+C     ******************************************************************
+      SUBROUTINE WRITE_REFLECTION_2D_CONVENTION
+     I         ( FILENAME, METHOD,
+     I           NDO2, IDOI_PLOT,
+     I           THETA_MAXDO, THETAUP, PHIUP, THETADOWN,
+     I           NMU, NPHI, NPHI0, THETA, PHI, IDOMAP,
+     I           RMAT,
+     I           MU_INC_MIN, MU_SCAT_MIN,
+     I           CROSS2_MIN, DZ_MIN, IREFCONV )
 C     ------------------------------------------------------------------
 C     Write R11, R12, R21 and R22 on a regular rectangular angular grid
 C     for one fixed incident discrete ordinate.
@@ -4126,7 +4137,7 @@ C     --- module arguments ---
       CHARACTER*72  FILENAME
       CHARACTER*(*) METHOD
 C
-      INTEGER       NDO2, IDOI_PLOT
+      INTEGER       NDO2, IDOI_PLOT, IREFCONV
       INTEGER       NMU, NPHI
       INTEGER       NPHI0(NMU)
       INTEGER       IDOMAP(NMU,NPHI)
@@ -4151,6 +4162,7 @@ C
       PARAMETER   ( NPHI_PLOT   = 180 )
 C
       REAL*8        PI, DEG2RAD
+      REAL*8        TINC_DEG, PINC_DEG, SAVED_MAX
       REAL*8        THETA_MIN, THETA_MAX
       REAL*8        PHI_MIN, PHI_MAX
       REAL*8        DELTHETA, DELPHI
@@ -4194,6 +4206,15 @@ C
         THETA_MAX = DMAX1(THETA_MAX,
      &                    THETADOWN(IDOS)/DEG2RAD)
       ENDDO
+      TINC_DEG = THETAUP(IDOI_PLOT)/DEG2RAD
+      PINC_DEG = PHIUP(IDOI_PLOT)/DEG2RAD
+      IF (IREFCONV .EQ. 2) THEN
+        SAVED_MAX = THETA_MAX
+        THETA_MAX = 180.D0-THETA_MIN
+        THETA_MIN = 180.D0-SAVED_MAX
+        TINC_DEG = 180.D0-TINC_DEG
+        PINC_DEG = MODULO(PINC_DEG+180.D0,360.D0)
+      ENDIF
       PHI_MIN =   0.0D0
       PHI_MAX = 360.0D0
 C
@@ -4210,14 +4231,15 @@ C     Open output file.
 C     ------------------------------------------------------------------
       OPEN(UNIT=UNIT,FILE=FILENAME,STATUS='REPLACE',ACTION='WRITE')
       WRITE(UNIT,'(A,A)') '# Method: ',METHOD
+      WRITE(UNIT,'(A,I1)') '# IREFCONV = ',IREFCONV
       WRITE(UNIT,'(A,I8)')
      & '# Incident DO                    = ',IDOI_PLOT
       WRITE(UNIT,'(A,F16.8)')
      & '# Incident theta [deg]           = ',
-     & THETAUP(IDOI_PLOT)/DEG2RAD
+     & TINC_DEG
       WRITE(UNIT,'(A,F16.8)')
      & '# Incident phi [deg]             = ',
-     & PHIUP(IDOI_PLOT)/DEG2RAD
+     & PINC_DEG
       WRITE(UNIT,'(A,F16.8)')
      & '# THETA_MAXDO [deg]              = ',
      & THETA_MAXDO/DEG2RAD
@@ -4244,7 +4266,6 @@ C     Loop over the regular angular grid.
 C     ------------------------------------------------------------------
       DO IT = 0, NTHETA_PLOT
         THETADEG  = THETA_MIN + DBLE(IT)*DELTHETA
-        THETA_SCAT = THETADEG*DEG2RAD
         DO IPHI = 0, NPHI_PLOT
           PHIDEG = PHI_MIN+DBLE(IPHI)*DELPHI
 C
@@ -4256,9 +4277,17 @@ C
             PHI_SCAT = PHIDEG*DEG2RAD
           ENDIF
 C
+          THETA_SCAT = THETADEG*DEG2RAD
           P = DSIN(THETA_SCAT)*DCOS(PHI_SCAT)
           Q = DSIN(THETA_SCAT)*DSIN(PHI_SCAT)
 C         --------------------------------------------------------------
+C         The output coordinates use the selected convention. Map back
+C         to the native grid for the angular mask and interpolation.
+C         R11, R12, R21 and R22 have unit parity under reversal.
+          IF (IREFCONV .EQ. 2) THEN
+            THETA_SCAT = PI-THETA_SCAT
+            PHI_SCAT = MODULO(PHI_SCAT+PI,2.D0*PI)
+          ENDIF
 C         Construct target scattering direction.
 C         --------------------------------------------------------------
           CALL DIRECTION_POLARIZATION_BASIS
@@ -4286,7 +4315,7 @@ C           ------------------------------------------------------------
      I           THETA_SCAT, PHI_SCAT,
      O           RINT, INFO )
             IF (INFO .EQ. 0) THEN
-              WRITE(UNIT,'(8(1PE18.10,2X))')
+              WRITE(UNIT,'(8(ES18.10E3,2X))')
      &          PHIDEG,
      &          THETADEG,
      &          P,
@@ -4296,7 +4325,7 @@ C           ------------------------------------------------------------
      &          RINT(2,1),
      &          RINT(2,2)
             ELSE
-              WRITE(UNIT,'(4(1PE18.10,2X),4(A,2X))')
+              WRITE(UNIT,'(4(ES18.10E3,2X),4(A,2X))')
      &          PHIDEG,
      &          THETADEG,
      &          P,
@@ -4308,7 +4337,7 @@ C           ------------------------------------------------------------
 C           Preserve the rectangular grid but mark an invalid target
 C           direction as missing.
 C           ------------------------------------------------------------
-            WRITE(UNIT,'(4(1PE18.10,2X),4(A,2X))')
+            WRITE(UNIT,'(4(ES18.10E3,2X),4(A,2X))')
      &        PHIDEG,
      &        THETADEG,
      &        P,
@@ -4362,7 +4391,6 @@ C     --- local variables ---
       INTEGER       K1, K2
       INTEGER       IDOS1, IDOS2
       INTEGER       I, K
-      INTEGER       IEXCLUDE
       INTEGER       IVALID1, IVALID2
 C
       REAL*8        PI, TWOPI
@@ -4373,17 +4401,11 @@ C
       REAL*8        PHI0, DELPHI, XPHI, APHI
       REAL*8        WPHI1, WPHI2, WSUMPHI
 C
-      REAL*8        KHAT_DO(3)
-      REAL*8        EPHI_DO(3), ETHETA_DO(3)
-C
       REAL*8        RPHI(4,4,2)
 C
       REAL*8        TOLMU, TOLPHI
-      REAL*8        TOLANTI_CROSS, TOLANTI_DOT
       PARAMETER   ( TOLMU         = 1.0D-12 )
       PARAMETER   ( TOLPHI        = 1.0D-12 )
-      PARAMETER   ( TOLANTI_CROSS = 1.0D-12 )
-      PARAMETER   ( TOLANTI_DOT   = 1.0D-10 )
 C
       PI    = DACOS(-1.0D0)
       TWOPI = 2.0D0*PI
@@ -4527,32 +4549,18 @@ C
         ENDIF
 C       ---------------------------------------------------------------
 C       Determine whether the first azimuthal source point can be used.
-C       Only a numerically antiparallel source direction is rejected.
+C       The regularized GO kernel includes antiparallel directions.
 C       ---------------------------------------------------------------
         IVALID1 = 0
         IF (WPHI1 .GT. TOLPHI) THEN
-          CALL DIRECTION_POLARIZATION_BASIS
-     I       ( THETA(J), PHI(J,K1),
-     O         KHAT_DO, EPHI_DO, ETHETA_DO )
-          CALL CHECK_ANTIPARALLEL_DO
-     I       ( SHAT, KHAT_DO,
-     I         TOLANTI_CROSS, TOLANTI_DOT,
-     O         IEXCLUDE )
-          IF (IEXCLUDE .EQ. 0) IVALID1 = 1
+          IVALID1 = 1
         ENDIF
 C       ---------------------------------------------------------------
 C       Determine whether the second azimuthal source point can be used.
 C       ---------------------------------------------------------------
         IVALID2 = 0
         IF (WPHI2 .GT. TOLPHI) THEN
-          CALL DIRECTION_POLARIZATION_BASIS
-     I       ( THETA(J), PHI(J,K2),
-     O         KHAT_DO, EPHI_DO, ETHETA_DO )
-          CALL CHECK_ANTIPARALLEL_DO
-     I       ( SHAT, KHAT_DO,
-     I         TOLANTI_CROSS, TOLANTI_DOT,
-     O         IEXCLUDE )
-          IF (IEXCLUDE .EQ. 0) IVALID2 = 1
+          IVALID2 = 1
         ENDIF
 C       ---------------------------------------------------------------
 C       Interpolate in azimuth using all valid source points.
@@ -5159,7 +5167,7 @@ C
 C     --- Monte-Carlo accumulators ---
 C
 C     MSUM  contains SUM MMAT.
-C     MSUM2 contains SUM MMAT**2.
+C     MSUM2 contains the central sum of squared deviations.
 C
       REAL*8, ALLOCATABLE :: MSUM(:,:,:,:)
       REAL*8, ALLOCATABLE :: MSUM2(:,:,:,:)
@@ -5270,6 +5278,8 @@ C
      &   'Surface convergence step NSRFSTP = ',NSRFSTP
       WRITE(6,'(A,1PE16.8)')
      &   'Surface standard-error tolerance = ',RTOL_SRF
+      WRITE(6,'(A,I8)')
+     &   'Minimum realizations for stopping = ',MIN(10,NSRF)
       WRITE(6,*)
 C     ------------------------------------------------------------------
 C     Loop over surface realizations.
@@ -5347,9 +5357,10 @@ C             Accumulate first and second Monte-Carlo moments.
 C             ----------------------------------------------------------
               DO J = 1, 4
                 DO I = 1, 4
-                  MSUM(I,J,IDOS,IDOI)  = MSUM(I,J,IDOS,IDOI)+MMAT(I,J)
-                  MSUM2(I,J,IDOS,IDOI) = MSUM2(I,J,IDOS,IDOI)
-     &                                 + MMAT(I,J)*MMAT(I,J)
+                  CALL ROUGH_UPDATE_MOMENTS
+     I               ( ISRF, MMAT(I,J),
+     &                 MSUM(I,J,IDOS,IDOI),
+     &                 MSUM2(I,J,IDOS,IDOI) )
                 ENDDO
               ENDDO
             ENDDO
@@ -5366,7 +5377,8 @@ C
 C       ----------------------------------------------------------------
 C       Statistical convergence over surface realizations.
 C       ----------------------------------------------------------------
-        IF (MOD(ISRF,NSRFSTP) .EQ. 0 .AND. ISRF .GE. 2) THEN
+        IF ((MOD(ISRF,NSRFSTP) .EQ. 0 .OR.
+     &       ISRF .EQ. NSRF) .AND. ISRF .GE. 2) THEN
           NUMSE   = 0.0D0
           DENMEAN = 0.0D0
           DO IDOI = 1, NDO2
@@ -5382,25 +5394,7 @@ C                 ------------------------------------------------------
 C                 Sample variance of the unnormalized Mueller-matrix
 C                 contribution.
 C                 ------------------------------------------------------
-                  VARSAMPLE = (SUM2-SUM1*SUM1/DBLE(ISRF))/DBLE(ISRF-1)
-C
-C                 Remove a very small negative value due only to
-C                 floating-point roundoff.
-C
-                  IF (VARSAMPLE .LT. 0.0D0 .AND.
-     &                DABS(VARSAMPLE) .LE.
-     &                1.0D-12*DMAX1(1.0D0,SUM2)) THEN
-                    VARSAMPLE = 0.0D0
-                  ENDIF
-                  IF (VARSAMPLE .LT. 0.0D0) THEN
-                    WRITE(6,'(/A)')
-     &              'ERROR: negative sample variance.'
-                    WRITE(6,'(A,I6,A,I6)')
-     &              'IDOI = ',IDOI,', IDOS = ',IDOS
-                    WRITE(6,'(A,I4,A,I4)')
-     &              'I = ',I,', J = ',J
-                    STOP
-                  ENDIF
+                  VARSAMPLE = DMAX1(0.0D0,SUM2)/DBLE(ISRF-1)
 C
 C                 Variance of the radiative-transfer ensemble mean.
 C
@@ -5416,7 +5410,8 @@ C
           IF (DENMEAN .GT. 0.0D0) THEN
             RELSE_RMAT = DSQRT(NUMSE/DENMEAN)
           ELSE
-            RELSE_RMAT = DSQRT(NUMSE)
+            RELSE_RMAT = 1.0D100
+            IF (NUMSE .EQ. 0.0D0) RELSE_RMAT = 0.0D0
           ENDIF
 C
           WRITE(6,*)
@@ -5429,7 +5424,10 @@ C
           WRITE(6,'(A,1PE16.8)')
      &      'Required tolerance RTOL_SRF    = ',RTOL_SRF
 C
-          ENSEMBLE_CONVERGED = RELSE_RMAT .LE. RTOL_SRF
+C         Avoid premature convergence on very small ensembles.
+C         The minimum is ten realizations or NSRF if NSRF is smaller.
+          ENSEMBLE_CONVERGED = ISRF .GE. MIN(10,NSRF) .AND.
+     &                         RELSE_RMAT .LE. RTOL_SRF
           IF (ENSEMBLE_CONVERGED) THEN
             WRITE(6,'(A)')
      &        'Surface-realization ensemble has converged.'
@@ -5545,10 +5543,9 @@ C     --- local integer variables ---
       INTEGER    ERRORFLAG
 C
 C     --- convergence variables ---
-      INTEGER    NCONVCHK, NSRF_LASTCHK
-      REAL*8     NUMCONV, DENCONV
-      REAL*8     CONV_RMAT
-      REAL*8     CURAVG, OLDAVG
+      REAL*8     NUMSE, DENMEAN, RELSE_RMAT
+      REAL*8     CURAVG, VARSAMPLE, VARMEAN
+      REAL*8     SUM1, SUM2
       LOGICAL    ENSEMBLE_CONVERGED
 C
 C     --- physical variables ---
@@ -5573,8 +5570,8 @@ C
 C     --- Monte-Carlo accumulator ---
       REAL*8, ALLOCATABLE :: MSUM(:,:,:,:)
 C
-C     --- reflection matrix at previous convergence checkpoint ---
-      REAL*8, ALLOCATABLE :: RMAT_OLD(:,:,:,:)
+C     --- central sum of squared deviations ---
+      REAL*8, ALLOCATABLE :: MSUM2(:,:,:,:)
 C
 C     --- thread-private work arrays ---
       COMPLEX*16 R21OBS_SOLS(2,2,NDO/2)
@@ -5623,7 +5620,7 @@ C     ------------------------------------------------------------------
       ALLOCATE( NZ(-NXY/2:NXY/2-1,
      &             -NXY/2:NXY/2-1) )
       ALLOCATE( MSUM(4,4,NDO2,NDO2) )
-      ALLOCATE( RMAT_OLD(4,4,NDO2,NDO2) )
+      ALLOCATE( MSUM2(4,4,NDO2,NDO2) )
 C     ------------------------------------------------------------------
 C     Allocate angular quantities.
 C     ------------------------------------------------------------------
@@ -5636,7 +5633,7 @@ C     Initialize arrays.
 C     ------------------------------------------------------------------
       MSUM     = 0.0D0
       RMAT     = 0.0D0
-      RMAT_OLD = 0.0D0
+      MSUM2    = 0.0D0
 C     ------------------------------------------------------------------
 C     Precompute angular quantities.
 C     ------------------------------------------------------------------
@@ -5680,16 +5677,16 @@ C     ------------------------------------------------------------------
 C     Initialize surface-realization convergence test.
 C     ------------------------------------------------------------------
       NSRF_USED          = 0
-      NSRF_LASTCHK       = 0
-      NCONVCHK           = 0
-      CONV_RMAT          = 1.0D100
+      RELSE_RMAT         = 1.0D100
       ENSEMBLE_CONVERGED = .FALSE.
 C
       WRITE(6,*)
       WRITE(6,'(A,I8)')
      &   'Surface convergence step NSRFSTP = ',NSRFSTP
       WRITE(6,'(A,1PE16.8)')
-     &   'Surface convergence RTOL_SRF     = ',RTOL_SRF
+     &   'Surface standard-error tolerance = ',RTOL_SRF
+      WRITE(6,'(A,I8)')
+     &   'Minimum realizations for stopping = ',MIN(10,NSRF)
       WRITE(6,*)
 C     ------------------------------------------------------------------
 C                  Loop over surface realizations.
@@ -5766,7 +5763,10 @@ C             Monte-Carlo accumulation.
 C             ----------------------------------------------------------
               DO J = 1, 4
                 DO I = 1, 4
-                  MSUM(I,J,IDOS,IDOI) = MSUM(I,J,IDOS,IDOI)+MMAT(I,J)
+                  CALL ROUGH_UPDATE_MOMENTS
+     I               ( ISRF, MMAT(I,J),
+     &                 MSUM(I,J,IDOS,IDOI),
+     &                 MSUM2(I,J,IDOS,IDOI) )
                 ENDDO
               ENDDO
             ENDDO
@@ -5781,79 +5781,67 @@ C
 C       ----------------------------------------------------------------
 C       Convergence over surface realizations.
 C       ----------------------------------------------------------------
-        IF (MOD(ISRF,NSRFSTP) .EQ. 0 .AND.
-     &      ISRF .GT. NSRF_LASTCHK) THEN
-C
-          NCONVCHK = NCONVCHK+1
-          NUMCONV  = 0.0D0
-          DENCONV  = 0.0D0
-C         --------------------------------------------------------------
-C         The angular normalization CR_DO has already been computed.
-C         --------------------------------------------------------------
+        IF ((MOD(ISRF,NSRFSTP) .EQ. 0 .OR.
+     &       ISRF .EQ. NSRF) .AND. ISRF .GE. 2) THEN
+          NUMSE   = 0.0D0
+          DENMEAN = 0.0D0
           DO IDOI = 1, NDO2
             DO IDOS = 1, NDO2
+C
               DO J = 1, 4
                 DO I = 1, 4
-                  CURAVG = CR_DO(IDOS,IDOI)*MSUM(I,J,IDOS,IDOI)
-     &                   / DBLE(ISRF)
-                  IF (NCONVCHK .GT. 1) THEN
-                    OLDAVG = RMAT_OLD(I,J,IDOS,IDOI)
-                    NUMCONV = NUMCONV+(CURAVG-OLDAVG)**2
-                    DENCONV = DENCONV+CURAVG*CURAVG
-                  ENDIF
-                  RMAT_OLD(I,J,IDOS,IDOI) = CURAVG
+                  SUM1 = MSUM(I,J,IDOS,IDOI)
+                  SUM2 = MSUM2(I,J,IDOS,IDOI)
+C
+                  CURAVG = CR_DO(IDOS,IDOI)*SUM1/DBLE(ISRF)
+C                 ------------------------------------------------------
+C                 Sample variance of the unnormalized Mueller-matrix
+C                 contribution.
+C                 ------------------------------------------------------
+                  VARSAMPLE = DMAX1(0.0D0,SUM2)/DBLE(ISRF-1)
+C
+C                 Variance of the radiative-transfer ensemble mean.
+C
+                  VARMEAN = CR_DO(IDOS,IDOI)*CR_DO(IDOS,IDOI)
+     &                    * VARSAMPLE/DBLE(ISRF)
+                  NUMSE   = NUMSE+VARMEAN
+                  DENMEAN = DENMEAN+CURAVG*CURAVG
                 ENDDO
               ENDDO
             ENDDO
           ENDDO
-C         --------------------------------------------------------------
-C         Relative L2 change of complete reflection matrix.
-C         --------------------------------------------------------------
-          IF (NCONVCHK .GT. 1) THEN
-            IF (DENCONV .GT. 0.0D0) THEN
-              CONV_RMAT = DSQRT(NUMCONV/DENCONV)
-            ELSE
-              CONV_RMAT = DSQRT(NUMCONV)
-            ENDIF
+C
+          IF (DENMEAN .GT. 0.0D0) THEN
+            RELSE_RMAT = DSQRT(NUMSE/DENMEAN)
           ELSE
-            CONV_RMAT = 1.0D100
+            RELSE_RMAT = 1.0D100
+            IF (NUMSE .EQ. 0.0D0) RELSE_RMAT = 0.0D0
           ENDIF
-C         --------------------------------------------------------------
-C         Print convergence data.
-C         --------------------------------------------------------------
+C
           WRITE(6,*)
           WRITE(6,'(A)')
-     &      'SURFACE-REALIZATION CONVERGENCE CHECK'
+     &      'SURFACE-REALIZATION STATISTICAL CONVERGENCE CHECK'
           WRITE(6,'(A,I8)')
      &      'Surface realizations = ',ISRF
+          WRITE(6,'(A,1PE16.8)')
+     &      'Global relative standard error = ',RELSE_RMAT
+          WRITE(6,'(A,1PE16.8)')
+     &      'Required tolerance RTOL_SRF    = ',RTOL_SRF
 C
-          IF (NCONVCHK .EQ. 1) THEN
-            WRITE(6,'(A)')
-     &       'First checkpoint stored; no comparison yet.'
-          ELSE
-            WRITE(6,'(A,1PE16.8)')
-     &       'Reflection-matrix relative L2 change = ',CONV_RMAT
-            WRITE(6,'(A,1PE16.8)')
-     &       'Required tolerance RTOL_SRF          = ',RTOL_SRF
-          ENDIF
-C
-          NSRF_LASTCHK = ISRF
-C         --------------------------------------------------------------
-C         Test convergence.
-C         --------------------------------------------------------------
-          ENSEMBLE_CONVERGED = NCONVCHK .GT. 1 .AND.
-     &                         CONV_RMAT .LE. RTOL_SRF
-C
+C         Avoid premature convergence on very small ensembles.
+C         The minimum is ten realizations or NSRF if NSRF is smaller.
+          ENSEMBLE_CONVERGED = ISRF .GE. MIN(10,NSRF) .AND.
+     &                         RELSE_RMAT .LE. RTOL_SRF
           IF (ENSEMBLE_CONVERGED) THEN
             WRITE(6,'(A)')
-     &       'Surface-realization ensemble has converged.'
+     &        'Surface-realization ensemble has converged.'
             WRITE(6,'(A,I8)')
-     &       'Stopping after surface realizations = ',ISRF
+     &        'Stopping after surface realizations = ',ISRF
             WRITE(6,*)
             EXIT
-          ELSE IF (NCONVCHK .GT. 1) THEN
+          ELSE
             WRITE(6,'(A)')
-     &       'Surface-realization ensemble not yet converged.'
+     &        'Surface-realization ensemble not yet converged.'
             WRITE(6,*)
           ENDIF
         ENDIF
@@ -5871,18 +5859,18 @@ C
         WRITE(6,'(A)')
      &   'Final status: surface ensemble converged.'
         WRITE(6,'(A,1PE16.8)')
-     &   'Final relative L2 change = ',CONV_RMAT
+     &   'Final relative standard error = ',RELSE_RMAT
       ELSE
         WRITE(6,'(A)')
      &   'Final status: maximum number of realizations reached.'
-        IF (NCONVCHK .GT. 1) THEN
+        IF (NSRF_USED .GE. 2) THEN
           WRITE(6,'(A,1PE16.8)')
-     &     'Final relative L2 change = ',CONV_RMAT
+     &     'Final relative standard error = ',RELSE_RMAT
           WRITE(6,'(A,1PE16.8)')
      &     'Required tolerance       = ',RTOL_SRF
         ELSE
           WRITE(6,'(A)')
-     &     'No two convergence checkpoints were available.'
+     &     'At least two realizations are required for the error.'
         ENDIF
       ENDIF
       WRITE(6,*)
@@ -5910,7 +5898,7 @@ C     ------------------------------------------------------------------
       DEALLOCATE( X, Y )
       DEALLOCATE( H, NX, NY, NZ )
       DEALLOCATE( MSUM )
-      DEALLOCATE( RMAT_OLD )
+      DEALLOCATE( MSUM2 )
       DEALLOCATE( COS_INC, COS_SCAT )
       DEALLOCATE( FAC_SCAT, CR_DO )
       RETURN
@@ -5959,10 +5947,9 @@ C     --- local integer variables ---
       INTEGER    ERRORFLAG
 C
 C     --- convergence variables ---
-      INTEGER    NCONVCHK, NSRF_LASTCHK
-      REAL*8     NUMCONV, DENCONV
-      REAL*8     CONV_RMAT
-      REAL*8     CURAVG, OLDAVG
+      REAL*8     NUMSE, DENMEAN, RELSE_RMAT
+      REAL*8     CURAVG, VARSAMPLE, VARMEAN
+      REAL*8     SUM1, SUM2
       LOGICAL    ENSEMBLE_CONVERGED
 C
 C     --- physical variables ---
@@ -5987,8 +5974,8 @@ C
 C     --- Monte-Carlo accumulator ---
       REAL*8, ALLOCATABLE :: MSUM(:,:,:,:)
 C
-C     --- reflection matrix at previous convergence checkpoint ---
-      REAL*8, ALLOCATABLE :: RMAT_OLD(:,:,:,:)
+C     --- central sum of squared deviations ---
+      REAL*8, ALLOCATABLE :: MSUM2(:,:,:,:)
 C
 C     --- thread-private work arrays ---
       COMPLEX*16 R21OBS_GO(2,2,NDO/2)
@@ -6040,7 +6027,7 @@ C
      &             -NXY/2:NXY/2-1) )
 C
       ALLOCATE( MSUM(4,4,NDO2,NDO2) )
-      ALLOCATE( RMAT_OLD(4,4,NDO2,NDO2) )
+      ALLOCATE( MSUM2(4,4,NDO2,NDO2) )
 C     ------------------------------------------------------------------
 C     Allocate angular quantities.
 C     ------------------------------------------------------------------
@@ -6053,7 +6040,7 @@ C     Initialize accumulators.
 C     ------------------------------------------------------------------
       MSUM     = 0.0D0
       RMAT     = 0.0D0
-      RMAT_OLD = 0.0D0
+      MSUM2    = 0.0D0
 C     ------------------------------------------------------------------
 C     Precompute angular quantities.
 C     ------------------------------------------------------------------
@@ -6097,16 +6084,16 @@ C     ------------------------------------------------------------------
 C     Initialize surface-realization convergence test.
 C     ------------------------------------------------------------------
       NSRF_USED          = 0
-      NSRF_LASTCHK       = 0
-      NCONVCHK           = 0
-      CONV_RMAT          = 1.0D100
+      RELSE_RMAT         = 1.0D100
       ENSEMBLE_CONVERGED = .FALSE.
 C
       WRITE(6,*)
       WRITE(6,'(A,I8)')
      &   'Surface convergence step NSRFSTP = ',NSRFSTP
       WRITE(6,'(A,1PE16.8)')
-     &   'Surface convergence RTOL_SRF     = ',RTOL_SRF
+     &   'Surface standard-error tolerance = ',RTOL_SRF
+      WRITE(6,'(A,I8)')
+     &   'Minimum realizations for stopping = ',MIN(10,NSRF)
       WRITE(6,*)
 C     ------------------------------------------------------------------
 C     Loop over surface realizations.
@@ -6182,8 +6169,10 @@ C                       Monte-Carlo accumulation.
 C             ----------------------------------------------------------
               DO J = 1, 4
                 DO I = 1, 4
-                  MSUM(I,J,IDOS,IDOI) = MSUM(I,J,IDOS,IDOI)
-     &                                + MMAT(I,J)
+                  CALL ROUGH_UPDATE_MOMENTS
+     I               ( ISRF, MMAT(I,J),
+     &                 MSUM(I,J,IDOS,IDOI),
+     &                 MSUM2(I,J,IDOS,IDOI) )
                 ENDDO
               ENDDO
             ENDDO
@@ -6198,77 +6187,67 @@ C
 C       ----------------------------------------------------------------
 C       Convergence over surface realizations.
 C       ----------------------------------------------------------------
-        IF (MOD(ISRF,NSRFSTP) .EQ. 0 .AND.
-     &      ISRF .GT. NSRF_LASTCHK) THEN
-          NCONVCHK = NCONVCHK+1
-          NUMCONV  = 0.0D0
-          DENCONV  = 0.0D0
-C
-C         CR_DO has already been computed for all angular pairs.
-C
+        IF ((MOD(ISRF,NSRFSTP) .EQ. 0 .OR.
+     &       ISRF .EQ. NSRF) .AND. ISRF .GE. 2) THEN
+          NUMSE   = 0.0D0
+          DENMEAN = 0.0D0
           DO IDOI = 1, NDO2
             DO IDOS = 1, NDO2
+C
               DO J = 1, 4
                 DO I = 1, 4
-                  CURAVG = CR_DO(IDOS,IDOI) * MSUM(I,J,IDOS,IDOI)
-     &                   / DBLE(ISRF)
+                  SUM1 = MSUM(I,J,IDOS,IDOI)
+                  SUM2 = MSUM2(I,J,IDOS,IDOI)
 C
-                  IF (NCONVCHK .GT. 1) THEN
-                    OLDAVG = RMAT_OLD(I,J,IDOS,IDOI)
-                    NUMCONV = NUMCONV+(CURAVG-OLDAVG)**2
-                    DENCONV = DENCONV+CURAVG*CURAVG
-                  ENDIF
-                  RMAT_OLD(I,J,IDOS,IDOI) = CURAVG
+                  CURAVG = CR_DO(IDOS,IDOI)*SUM1/DBLE(ISRF)
+C                 ------------------------------------------------------
+C                 Sample variance of the unnormalized Mueller-matrix
+C                 contribution.
+C                 ------------------------------------------------------
+                  VARSAMPLE = DMAX1(0.0D0,SUM2)/DBLE(ISRF-1)
+C
+C                 Variance of the radiative-transfer ensemble mean.
+C
+                  VARMEAN = CR_DO(IDOS,IDOI)*CR_DO(IDOS,IDOI)
+     &                    * VARSAMPLE/DBLE(ISRF)
+                  NUMSE   = NUMSE+VARMEAN
+                  DENMEAN = DENMEAN+CURAVG*CURAVG
                 ENDDO
               ENDDO
             ENDDO
           ENDDO
-C         --------------------------------------------------------------
-C         Relative L2 change of the complete reflection matrix.
-C         --------------------------------------------------------------
-          IF (NCONVCHK .GT. 1) THEN
-            IF (DENCONV .GT. 0.0D0) THEN
-              CONV_RMAT = DSQRT(NUMCONV/DENCONV)
-            ELSE
-              CONV_RMAT = DSQRT(NUMCONV)
-            ENDIF
+C
+          IF (DENMEAN .GT. 0.0D0) THEN
+            RELSE_RMAT = DSQRT(NUMSE/DENMEAN)
           ELSE
-            CONV_RMAT = 1.0D100
-          ENDIF
-C         --------------------------------------------------------------
-C         Print convergence data.
-C         --------------------------------------------------------------
-          WRITE(6,*)
-          WRITE(6,'(A)')
-     &      'SURFACE-REALIZATION CONVERGENCE CHECK'
-          WRITE(6,'(A,I8)')
-     &      'Surface realizations = ',ISRF
-          IF (NCONVCHK .EQ. 1) THEN
-            WRITE(6,'(A)')
-     &       'First checkpoint stored; no comparison yet.'
-          ELSE
-            WRITE(6,'(A,1PE16.8)')
-     &       'Reflection-matrix relative L2 change = ',CONV_RMAT
-            WRITE(6,'(A,1PE16.8)')
-     &       'Required tolerance RTOL_SRF          = ',RTOL_SRF
+            RELSE_RMAT = 1.0D100
+            IF (NUMSE .EQ. 0.0D0) RELSE_RMAT = 0.0D0
           ENDIF
 C
-          NSRF_LASTCHK = ISRF
-C         --------------------------------------------------------------
-C         Test convergence.
-C         --------------------------------------------------------------
-          ENSEMBLE_CONVERGED = NCONVCHK .GT. 1 .AND.
-     &                         CONV_RMAT .LE. RTOL_SRF
+          WRITE(6,*)
+          WRITE(6,'(A)')
+     &      'SURFACE-REALIZATION STATISTICAL CONVERGENCE CHECK'
+          WRITE(6,'(A,I8)')
+     &      'Surface realizations = ',ISRF
+          WRITE(6,'(A,1PE16.8)')
+     &      'Global relative standard error = ',RELSE_RMAT
+          WRITE(6,'(A,1PE16.8)')
+     &      'Required tolerance RTOL_SRF    = ',RTOL_SRF
+C
+C         Avoid premature convergence on very small ensembles.
+C         The minimum is ten realizations or NSRF if NSRF is smaller.
+          ENSEMBLE_CONVERGED = ISRF .GE. MIN(10,NSRF) .AND.
+     &                         RELSE_RMAT .LE. RTOL_SRF
           IF (ENSEMBLE_CONVERGED) THEN
             WRITE(6,'(A)')
-     &       'Surface-realization ensemble has converged.'
+     &        'Surface-realization ensemble has converged.'
             WRITE(6,'(A,I8)')
-     &       'Stopping after surface realizations = ',ISRF
+     &        'Stopping after surface realizations = ',ISRF
             WRITE(6,*)
             EXIT
-          ELSE IF (NCONVCHK .GT. 1) THEN
+          ELSE
             WRITE(6,'(A)')
-     &       'Surface-realization ensemble not yet converged.'
+     &        'Surface-realization ensemble not yet converged.'
             WRITE(6,*)
           ENDIF
         ENDIF
@@ -6286,18 +6265,18 @@ C
         WRITE(6,'(A)')
      &   'Final status: surface ensemble converged.'
         WRITE(6,'(A,1PE16.8)')
-     &   'Final relative L2 change = ',CONV_RMAT
+     &   'Final relative standard error = ',RELSE_RMAT
       ELSE
         WRITE(6,'(A)')
      &   'Final status: maximum number of realizations reached.'
-        IF (NCONVCHK .GT. 1) THEN
+        IF (NSRF_USED .GE. 2) THEN
           WRITE(6,'(A,1PE16.8)')
-     &     'Final relative L2 change = ',CONV_RMAT
+     &     'Final relative standard error = ',RELSE_RMAT
           WRITE(6,'(A,1PE16.8)')
      &     'Required tolerance       = ',RTOL_SRF
         ELSE
           WRITE(6,'(A)')
-     &     'No two convergence checkpoints were available.'
+     &     'At least two realizations are required for the error.'
         ENDIF
       ENDIF
       WRITE(6,*)
@@ -6325,7 +6304,7 @@ C     ------------------------------------------------------------------
       DEALLOCATE( X, Y )
       DEALLOCATE( H, NX, NY, NZ )
       DEALLOCATE( MSUM )
-      DEALLOCATE( RMAT_OLD )
+      DEALLOCATE( MSUM2 )
 C
       DEALLOCATE( COS_INC, COS_SCAT )
       DEALLOCATE( FAC_SCAT, CR_DO )
@@ -6372,7 +6351,7 @@ C     --- error variables ---
       INTEGER    IERR_CODE
 C
 C     --- constants and geometry ---
-      REAL*8     PI, TOL, TOLANTI
+      REAL*8     PI, TOL
       REAL*8     K1, DELTAA
 C
       REAL*8     THETA_INC, PHI_INC
@@ -6387,11 +6366,8 @@ C
 C
       REAL*8     DVEC(3)
       REAL*8     N0(3)
-      REAL*8     CROSS_SK(3)
 C
       REAL*8     DNORM
-      REAL*8     CROSS2
-      REAL*8     DOT_SK
       REAL*8     DZ
       REAL*8     COS_LOCAL
       REAL*8     CGO
@@ -6399,12 +6375,6 @@ C
       REAL*8     TX, TY, TZ
       REAL*8     I2FINITE
       REAL*8     FFINITE
-C
-C     --- polarization quantities ---
-      REAL*8     PSPHI_K
-      REAL*8     PSTHETA_K
-      REAL*8     PRPHI_S
-      REAL*8     PRTHETA_S
 C
       COMPLEX*16 ROOT_FRESNEL
       COMPLEX*16 RPERP, RPAR
@@ -6414,7 +6384,6 @@ C
 C
       PARAMETER ( PI = 3.1415926535897932384626433832795D0 )
       PARAMETER ( TOL     = 1.0D-12 )
-      PARAMETER ( TOLANTI = 1.0D-10 )
 C     ------------------------------------------------------------------
 C     Input checks.
 C     ------------------------------------------------------------------
@@ -6464,10 +6433,9 @@ C$OMP& PRIVATE(THETA_INC,PHI_INC,COSTHETA_INC)
 C$OMP& PRIVATE(THETA_SCAT,PHI_SCAT,COSTHETA_SCAT)
 C$OMP& PRIVATE(SHAT,EPHI_S,ETHETA_S)
 C$OMP& PRIVATE(KHAT_R,EPHI_R,ETHETA_R)
-C$OMP& PRIVATE(DVEC,N0,CROSS_SK)
-C$OMP& PRIVATE(DNORM,CROSS2,DOT_SK,DZ,COS_LOCAL,CGO)
+C$OMP& PRIVATE(DVEC,N0)
+C$OMP& PRIVATE(DNORM,DZ,COS_LOCAL,CGO)
 C$OMP& PRIVATE(TX,TY,TZ,I2FINITE,FFINITE)
-C$OMP& PRIVATE(PSPHI_K,PSTHETA_K,PRPHI_S,PRTHETA_S)
 C$OMP& PRIVATE(ROOT_FRESNEL,RPERP,RPAR,RBAR,MMAT)
 C$OMP& SCHEDULE(DYNAMIC)
 C     ------------------------------------------------------------------
@@ -6536,29 +6504,14 @@ C$OMP CRITICAL (GO_GAUSS_ERROR)
 C$OMP END CRITICAL (GO_GAUSS_ERROR)
             CYCLE
           ENDIF
-C         --------------------------------------------------------------
-C         SHAT x KHAT_R.
-C         --------------------------------------------------------------
-          CROSS_SK(1) = SHAT(2)*KHAT_R(3)-SHAT(3)*KHAT_R(2)
-          CROSS_SK(2) = SHAT(3)*KHAT_R(1)-SHAT(1)*KHAT_R(3)
-          CROSS_SK(3) = SHAT(1)*KHAT_R(2)-SHAT(2)*KHAT_R(1)
-C
-          CROSS2 = CROSS_SK(1)**2 + CROSS_SK(2)**2 + CROSS_SK(3)**2
-          DOT_SK = SHAT(1)*KHAT_R(1) + SHAT(2)*KHAT_R(2)
-     &           + SHAT(3)*KHAT_R(3)
-C
           DZ = DABS(DVEC(3))
 C         --------------------------------------------------------------
-C         Exact antiparallel direction.
+C         Antiparallel directions are included.
 C         --------------------------------------------------------------
-          IF (CROSS2 .LE. TOL .AND.
-     &        DOT_SK .LT. -1.0D0+TOLANTI) THEN
-            CYCLE
-          ENDIF
 C         --------------------------------------------------------------
-C         Any other singular geometry.
+C         Singular vertical stationary-phase geometry.
 C         --------------------------------------------------------------
-          IF (CROSS2 .LE. TOL .OR. DZ .LE. TOL) THEN
+          IF (DZ .LE. TOL) THEN
 C$OMP CRITICAL (GO_GAUSS_ERROR)
             IF (IERR .EQ. 0) THEN
               IERR      = 1
@@ -6592,7 +6545,7 @@ C$OMP END CRITICAL (GO_GAUSS_ERROR)
 C         --------------------------------------------------------------
 C         Geometrical-optics factor CGO.
 C         --------------------------------------------------------------
-          CGO = DNORM*DNORM/(CROSS2*DZ)
+          CGO = DNORM*DNORM/DZ
 C         --------------------------------------------------------------
 C         Fresnel coefficients.
 C         --------------------------------------------------------------
@@ -6608,27 +6561,12 @@ C         --------------------------------------------------------------
           RPAR = (MREF*MREF*DCMPLX(COS_LOCAL,0.0D0)-ROOT_FRESNEL)
      &         / (MREF*MREF*DCMPLX(COS_LOCAL,0.0D0)+ROOT_FRESNEL)
 C         --------------------------------------------------------------
-C         Polarization products.
+C         Regularized polarization matrix.
 C         --------------------------------------------------------------
-          PSPHI_K = EPHI_S(1)*KHAT_R(1) + EPHI_S(2)*KHAT_R(2)
-     &            + EPHI_S(3)*KHAT_R(3)
-          PSTHETA_K = ETHETA_S(1)*KHAT_R(1) + ETHETA_S(2)*KHAT_R(2)
-     &              + ETHETA_S(3)*KHAT_R(3)
-          PRPHI_S = EPHI_R(1)*SHAT(1) + EPHI_R(2)*SHAT(2)
-     &            + EPHI_R(3)*SHAT(3)
-          PRTHETA_S = ETHETA_R(1)*SHAT(1) + ETHETA_R(2)*SHAT(2)
-     &              + ETHETA_R(3)*SHAT(3)
-C         --------------------------------------------------------------
-C         Polarization matrix.
-C         --------------------------------------------------------------
-          RBAR(1,1) = RPAR *PSPHI_K  *PRPHI_S
-     &              + RPERP*PSTHETA_K*PRTHETA_S
-          RBAR(1,2) = RPAR *PSTHETA_K*PRPHI_S
-     &              - RPERP*PSPHI_K  *PRTHETA_S
-          RBAR(2,1) = RPAR *PSPHI_K  *PRTHETA_S
-     &              - RPERP*PSTHETA_K*PRPHI_S
-          RBAR(2,2) = RPAR *PSTHETA_K*PRTHETA_S
-     &              + RPERP*PSPHI_K  *PRPHI_S
+          CALL GO_REGULAR_POLARIZATION
+     I       ( SHAT, KHAT_R, EPHI_S, ETHETA_S,
+     I         EPHI_R, ETHETA_R, RPERP, RPAR,
+     O         RBAR )
 C         --------------------------------------------------------------
 C         Mueller matrix.
 C         --------------------------------------------------------------
@@ -6821,7 +6759,7 @@ C     --- local variables ---
       INTEGER    IDOI, IDOS
       INTEGER    I, J
 C
-      REAL*8     PI, TOL, TOLANTI
+      REAL*8     PI, TOL
       REAL*8     K1, S2
 C
       REAL*8     THETA_INC, PHI_INC
@@ -6836,11 +6774,8 @@ C
 C
       REAL*8     DVEC(3)
       REAL*8     N0(3)
-      REAL*8     CROSS_SK(3)
 C
       REAL*8     DNORM
-      REAL*8     CROSS2
-      REAL*8     DOT_SK
       REAL*8     DZ
       REAL*8     COS_LOCAL
       REAL*8     CR
@@ -6849,10 +6784,6 @@ C
       REAL*8     EXPARG
       REAL*8     FSTAT
 C
-      REAL*8     PSPHI_K
-      REAL*8     PSTHETA_K
-      REAL*8     PRPHI_S
-      REAL*8     PRTHETA_S
 C
       COMPLEX*16 ROOT_FRESNEL
       COMPLEX*16 RPERP, RPAR
@@ -6862,7 +6793,6 @@ C
 C
       PARAMETER ( PI = 3.1415926535897932384626433832795D0 )
       PARAMETER ( TOL     = 1.0D-12 )
-      PARAMETER ( TOLANTI = 1.0D-10 )
 C     ------------------------------------------------------------------
 C     Input checks.
 C     ------------------------------------------------------------------
@@ -6932,27 +6862,13 @@ C         --------------------------------------------------------------
      &      IDOS, IDOI
             STOP
           ENDIF
-C         --------------------------------------------------------------
-C         SHAT x KHAT_R.
-C         --------------------------------------------------------------
-          CROSS_SK(1) = SHAT(2)*KHAT_R(3)-SHAT(3)*KHAT_R(2)
-          CROSS_SK(2) = SHAT(3)*KHAT_R(1)-SHAT(1)*KHAT_R(3)
-          CROSS_SK(3) = SHAT(1)*KHAT_R(2)-SHAT(2)*KHAT_R(1)
-C
-          CROSS2 = CROSS_SK(1)**2+CROSS_SK(2)**2+CROSS_SK(3)**2
-          DOT_SK = SHAT(1)*KHAT_R(1)+SHAT(2)*KHAT_R(2)+SHAT(3)*KHAT_R(3)
           DZ = DABS(DVEC(3))
 C         --------------------------------------------------------------
-C         Exact antiparallel incident/reflected pair:
-C                  KHAT_R = -SHAT.
+C         Antiparallel incident/reflected pairs are included.
 C         --------------------------------------------------------------
-          IF (CROSS2 .LE. TOL .AND.
-     &        DOT_SK .LT. -1.0D0+TOLANTI) THEN
-            CYCLE
-          ENDIF
 C
-C         --- any other singular geometry remains an error ---
-          IF (CROSS2 .LE. TOL .OR. DZ .LE. TOL) THEN
+C         --- singular vertical geometry remains an error ---
+          IF (DZ .LE. TOL) THEN
             WRITE(6,'(A,2I6)')
      &      'ROUGH_SURFACE_GO_STAT: singular geometry = ',
      &      IDOS, IDOI
@@ -6976,7 +6892,7 @@ C
 C         --------------------------------------------------------------
 C         Geometrical-optics factor CR.
 C         --------------------------------------------------------------
-          CR = DNORM*DNORM/(CROSS2*DZ)
+          CR = DNORM*DNORM/DZ
 C         --------------------------------------------------------------
 C         Fresnel coefficients.
 C         --------------------------------------------------------------
@@ -6992,27 +6908,12 @@ C         --------------------------------------------------------------
           RPAR = (MREF*MREF*DCMPLX(COS_LOCAL,0.0D0)-ROOT_FRESNEL)
      &         / (MREF*MREF*DCMPLX(COS_LOCAL,0.0D0)+ROOT_FRESNEL)
 C         --------------------------------------------------------------
-C         Polarization products.
+C         Regularized polarization matrix.
 C         --------------------------------------------------------------
-          PSPHI_K = EPHI_S(1)*KHAT_R(1) + EPHI_S(2)*KHAT_R(2)
-     &            + EPHI_S(3)*KHAT_R(3)
-          PSTHETA_K = ETHETA_S(1)*KHAT_R(1) + ETHETA_S(2)*KHAT_R(2)
-     &              + ETHETA_S(3)*KHAT_R(3)
-          PRPHI_S = EPHI_R(1)*SHAT(1) + EPHI_R(2)*SHAT(2)
-     &            + EPHI_R(3)*SHAT(3)
-          PRTHETA_S = ETHETA_R(1)*SHAT(1) + ETHETA_R(2)*SHAT(2)
-     &              + ETHETA_R(3)*SHAT(3)
-C         --------------------------------------------------------------
-C         Polarization matrix.
-C         --------------------------------------------------------------
-          RBAR(1,1) = RPAR *PSPHI_K  *PRPHI_S
-     &              + RPERP*PSTHETA_K*PRTHETA_S
-          RBAR(1,2) = RPAR *PSTHETA_K*PRPHI_S
-     &              - RPERP*PSPHI_K  *PRTHETA_S
-          RBAR(2,1) = RPAR *PSPHI_K  *PRTHETA_S
-     &              - RPERP*PSTHETA_K*PRPHI_S
-          RBAR(2,2) = RPAR *PSTHETA_K*PRTHETA_S
-     &              + RPERP*PSPHI_K  *PRPHI_S
+          CALL GO_REGULAR_POLARIZATION
+     I       ( SHAT, KHAT_R, EPHI_S, ETHETA_S,
+     I         EPHI_R, ETHETA_R, RPERP, RPAR,
+     O         RBAR )
 C         --------------------------------------------------------------
 C         Mueller matrix.
 C         --------------------------------------------------------------
@@ -7601,5 +7502,28 @@ C
       ENDIF
       WRITE(6,*)
 C
+      RETURN
+      END
+
+C     ******************************************************************
+      SUBROUTINE ROUGH_UPDATE_MOMENTS
+     I         ( N, VALUE,
+     &           SUM1, M2 )
+C     ------------------------------------------------------------------
+C     Update the sum and central sum of squares by the Welford formula.
+C     Each angular pair is processed by only one OpenMP thread.
+C     ------------------------------------------------------------------
+      IMPLICIT NONE
+      INTEGER N
+      REAL*8 VALUE, SUM1, M2, DELTA
+C
+      IF (N .EQ. 1) THEN
+        SUM1 = VALUE
+        M2 = 0.0D0
+      ELSE
+        DELTA = VALUE-SUM1/DBLE(N-1)
+        SUM1 = SUM1+VALUE
+        M2 = M2+DELTA*DELTA*(DBLE(N-1)/DBLE(N))
+      ENDIF
       RETURN
       END

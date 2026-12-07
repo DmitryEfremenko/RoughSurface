@@ -627,3 +627,99 @@ C
 C
       RETURN
       END
+
+C     ******************************************************************
+      SUBROUTINE UPDATE_POLARIZED_CUT_MOMENTS
+     I          ( NSRF, ASR, FR,
+     I            AMEAN, AM2 )
+C     ------------------------------------------------------------------
+C     Online complex mean and real central second moment (Welford).
+C     Jones order: pp, s incident/p scattered, p incident/s scattered,
+C     ss.  The last two entries are the actual incident Jones field.
+C     The ASR matrix is in the (phi,theta) basis and is independent
+C     of the incident amplitude and polarization.
+C     ------------------------------------------------------------------
+      IMPLICIT NONE
+      INTEGER NSRF, K
+      COMPLEX*16 ASR(2,2), FR(2), AMEAN(6), A(6), DELTA
+      REAL*8 AM2(6)
+C
+      A(1) = ASR(2,2)
+      A(2) = ASR(2,1)
+      A(3) = ASR(1,2)
+      A(4) = ASR(1,1)
+      A(5) = FR(1)
+      A(6) = FR(2)
+      DO K = 1,6
+         DELTA = A(K)-AMEAN(K)
+         AMEAN(K) = AMEAN(K)+DELTA/DBLE(NSRF)
+         AM2(K) = AM2(K)+DBLE(DCONJG(DELTA)*(A(K)-AMEAN(K)))
+      END DO
+      RETURN
+      END
+C     ******************************************************************
+      SUBROUTINE FAR_FIELD_AMPLITUDE_MOMENTS
+     I          ( NSRF, AMEAN, AM2,
+     O            MOM )
+C     ------------------------------------------------------------------
+C     Empirical ensemble moments, with the same divisor N as in
+C     Nordam et al., Eq. (16).  The central moment avoids subtraction
+C     of two nearly equal large intensities in the specular region.
+C     ------------------------------------------------------------------
+      IMPLICIT NONE
+      INTEGER NSRF
+      COMPLEX*16 AMEAN
+      REAL*8 AM2, MOM(3)
+C
+      MOM(2) = CDABS(AMEAN)**2
+      MOM(3) = DMAX1(0.0D0,AM2)/DBLE(NSRF)
+      MOM(1) = MOM(2)+MOM(3)
+      RETURN
+      END
+
+C     ******************************************************************
+      SUBROUTINE ALIGN_FAR_FIELD_POLAR_BASIS
+     I          ( K1, NOBS, K0X, K0Y, PHI0,
+     I            KXOBS, KYOBS, PHIOBS,
+     I            R21OBS )
+C     ------------------------------------------------------------------
+C     At zero transverse wavenumber SPHERICAL_BASIS uses a fixed
+C     (phi,theta) basis.  Rotate its Jones matrix to the prescribed
+C     azimuthal basis to agree with the approximate methods at the
+C     polar directions.  Nondegenerate directions are unchanged.
+C     ------------------------------------------------------------------
+      IMPLICIT NONE
+      INTEGER NOBS, I, J
+      REAL*8 K1, K0X, K0Y, PHI0, KXOBS(NOBS), KYOBS(NOBS)
+      REAL*8 PHIOBS(NOBS), TOL, CPHI, SPHI
+      COMPLEX*16 R21OBS(2,2,NOBS), A, B
+C
+      TOL = 1.0D-12*DMAX1(1.0D0,DABS(K1))
+      IF (DSQRT(K0X*K0X+K0Y*K0Y) .LE. TOL) THEN
+C        Incident basis: fixed (y,x) to azimuthal (phi,theta).
+         CPHI = DCOS(PHI0)
+         SPHI = DSIN(PHI0)
+         DO I = 1,NOBS
+            DO J = 1,2
+               A = R21OBS(J,1,I)
+               B = R21OBS(J,2,I)
+               R21OBS(J,1,I) = CPHI*A-SPHI*B
+               R21OBS(J,2,I) = SPHI*A+CPHI*B
+            END DO
+         END DO
+      ENDIF
+      DO I = 1,NOBS
+         IF (DSQRT(KXOBS(I)**2+KYOBS(I)**2) .LE. TOL) THEN
+C           Reflected basis: fixed (y,-x) to requested (phi,theta).
+            CPHI = DCOS(PHIOBS(I))
+            SPHI = DSIN(PHIOBS(I))
+            DO J = 1,2
+               A = R21OBS(1,J,I)
+               B = R21OBS(2,J,I)
+               R21OBS(1,J,I) = CPHI*A+SPHI*B
+               R21OBS(2,J,I) =-SPHI*A+CPHI*B
+            END DO
+         ENDIF
+      END DO
+      RETURN
+      END

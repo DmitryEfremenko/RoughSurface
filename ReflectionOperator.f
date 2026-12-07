@@ -209,9 +209,16 @@ C     ------------------------------------------------------------------
      I     ( WAVELENGTH, CORRL, LXY, THETA0, NFFT_MAX,
      O       NXY, NFFT, NFFT_REQUIRED, INFO )
       ELSE IF ( IGRID .EQ. 2 ) THEN
-        CALL AUTO_CHOOSE_NXY_NFFT_SHIFTED
-     I     ( LXY, WAVELENGTH, MREF, SIGMAH, CORRL, THETA0, PHI0,
+        CALL AUTO_CHOOSE_SHIFTED_GRID_RAD
+     I     ( LXY, WAVELENGTH, MREF, SIGMAH, CORRL,
+     I       THETA0*PI/180.D0, PHI0*PI/180.D0, NXY_MAX, NFFT_MAX,
      O       NXY, NFFT, INFO )
+        IF (INFO .LT. 0) THEN
+          WRITE(6,*) 'Automatic grid selection failed, INFO = ',INFO
+          STOP
+        ENDIF
+        IF (INFO .GT. 0) WRITE(6,*)
+     &    'Automatic grid reached its limit without convergence.'
       ELSE IF ( IGRID .EQ. 3 ) THEN
 C       NFFT and NXY are user defined.
       ELSE
@@ -229,10 +236,13 @@ C     Convergence test of NFFT
 C     ------------------------------------------------------------------
       IF ( DO_CONVERGENCE_TEST ) THEN
         NFFT_START = NFFT
-        CALL RoughSurfaceShiftedConvergenceNFFT
+        NXY_MAX = MAX(NXY_MAX,NXY)
+        CALL CHECK_SHIFTED_NFFT_CONFIG
      I     ( WAVELENGTH, MREF, SIGMAH, CORRL,
      I       NXY_MAX, NFFT_START, NFFT_MAX,
      I       THETA0, PHI0, ALPHAPOL, E0AMP,
+     I       TYPE_METHOD, ITERATIVE_SOLVER, MAXIT, MRESTART, RTOL,
+     I       LXY,
      O       NXY, NFFT, CONVERGE )
         IF ( CONVERGE ) THEN
           WRITE(6,*)
@@ -397,9 +407,16 @@ C     ------------------------------------------------------------------
      I     ( WAVELENGTH, CORRL, LXY, THETA0, NFFT_MAX,
      O       NXY, NFFT, NFFT_REQUIRED, INFO )
       ELSE IF ( IGRID .EQ. 2 ) THEN
-        CALL AUTO_CHOOSE_NXY_NFFT_SHIFTED
-     I     ( LXY, WAVELENGTH, MREF, SIGMAH, CORRL, THETA0, PHI0,
+        CALL AUTO_CHOOSE_SHIFTED_GRID_RAD
+     I     ( LXY, WAVELENGTH, MREF, SIGMAH, CORRL,
+     I       THETA0*PI/180.D0, PHI0*PI/180.D0, NXY_MAX, NFFT_MAX,
      O       NXY, NFFT, INFO )
+        IF (INFO .LT. 0) THEN
+          WRITE(6,*) 'Automatic grid selection failed, INFO = ',INFO
+          STOP
+        ENDIF
+        IF (INFO .GT. 0) WRITE(6,*)
+     &    'Automatic grid reached its limit without convergence.'
       ELSE
         NFFT = 44
         NXY  = 2*NFFT
@@ -454,10 +471,13 @@ C     ------------------------------------------------------------------
       DO_CONVERGENCE_TEST = .FALSE.
       IF ( DO_CONVERGENCE_TEST ) THEN
         NFFT_START = NFFT
-        CALL RoughSurfaceShiftedConvergenceNFFT
+        NXY_MAX = MAX(NXY_MAX,NXY)
+        CALL CHECK_SHIFTED_NFFT_CONFIG
      I     ( WAVELENGTH, MREF, SIGMAH, CORRL,
      I       NXY_MAX, NFFT_START, NFFT_MAX,
      I       THETA0, PHI0, ALPHAPOL, E0AMP,
+     I       TYPE_METHOD, ITERATIVE_SOLVER, MAXIT, MRESTART, RTOL,
+     I       LXY,
      O       NXY, NFFT, CONVERGE )
         IF ( CONVERGE ) THEN
           WRITE(6,*)
@@ -513,7 +533,7 @@ C     ******************************************************************
       SUBROUTINE RoughSurfaceShiftedEnsembleT
      I         ( WAVELENGTH, MREF, SIGMAH, CORRL,
      I           LXY, NXY, NFFT, NSRF, NSRFSTP,
-     I           THETA0, PHI0, ALPHAPOL, E0AMP,
+     I           THETA_DEG_IN, PHI_DEG_IN, POL_DEG_IN, E0AMP,
      I           ITERATIVE_SOLVER, MAXIT, MRESTART, RTOL, RTOL_SRF,
      I           COMPUTE_KIRCHHOFF, COMPUTE_SOLS )
 C     ------------------------------------------------------------------
@@ -538,6 +558,7 @@ C     ------------------------------------------------------------------
 C     --- arguments ---
       INTEGER          NXY, NFFT, NSRF, NSRFSTP, MAXIT, MRESTART
       REAL*8           WAVELENGTH, SIGMAH, CORRL, LXY
+      REAL*8           THETA_DEG_IN, PHI_DEG_IN, POL_DEG_IN
       REAL*8           THETA0, PHI0, ALPHAPOL, RTOL, RTOL_SRF
       COMPLEX*16       MREF, E0AMP
       LOGICAL          ITERATIVE_SOLVER
@@ -548,6 +569,13 @@ C     --- integer variables ---
       INTEGER          ISRF, ISTAT, INFO
       INTEGER          NSRF_VALID, NSRF_FAILED
       INTEGER          NTHETAOBS, NPHIOBS, NOBS
+      INTEGER          NGRID, NCUT, IBACK, ISPEC, ICUT
+      PARAMETER        ( NCUT = 361 )
+      REAL*8           CUTANG(NCUT), CUTMEAN(3,NCUT)
+      REAL*8           CUTM2(3,NCUT), CUTSE, BACKERR
+C     Complex amplitude moments: four Jones and two field components.
+      COMPLEX*16       AMEAN(6,3,NCUT)
+      REAL*8           AM2(6,3,NCUT)
       INTEGER          ITHETA, IPHI, IOBS
       INTEGER          IOBS_MAX, IOBS_MAX_KA, IOBS_MAX_SOLS
       INTEGER          IX, IY
@@ -574,7 +602,6 @@ C     --- convergence over surface realizations ---
 C     --- execution controls ---
       LOGICAL          CHECK_SURFACE
       LOGICAL          FLAT_SURFACE
-      LOGICAL          PLOTFILE_EXISTS
 
 C     --- filenames ---
       CHARACTER*72     FILENAME
@@ -589,8 +616,6 @@ C     ------------------------------------------------------------------
 C     ------------------------------------------------------------------
 C     Stored Q matrices and transition operator.
 C     ------------------------------------------------------------------
-      COMPLEX*16, ALLOCATABLE :: QPP(:,:,:,:,:,:)
-      COMPLEX*16, ALLOCATABLE :: QMP(:,:,:,:,:,:)
       COMPLEX*16, ALLOCATABLE :: T21(:,:,:,:)
 C     ------------------------------------------------------------------
 C     Independent observation-angle grid.
@@ -656,9 +681,9 @@ C
       FLAT_SURFACE  = .FALSE.
 c
 c     --- convert angles in radians ---
-      THETA0   = THETA0 * PI / 180.D0
-      PHI0     = PHI0 * PI / 180.D0
-      ALPHAPOL = ALPHAPOL * PI/180.D0
+      THETA0   = THETA_DEG_IN * PI / 180.D0
+      PHI0     = PHI_DEG_IN * PI / 180.D0
+      ALPHAPOL = POL_DEG_IN * PI/180.D0
 C     ------------------------------------------------------------------
 C                              PARAMETERS
 C     ------------------------------------------------------------------
@@ -745,7 +770,15 @@ C
      &           /DTHETAOBS_DEG)+1
       NPHIOBS = NINT((PHIOBS_MAX_DEG-PHIOBS_MIN_DEG)
      &         /DPHIOBS_DEG)+1
-      NOBS = NTHETAOBS*NPHIOBS
+      NGRID = NTHETAOBS*NPHIOBS
+      NOBS = NGRID+NCUT
+      CALL BUILD_INCIDENCE_PLANE_CUT
+     I   ( THETA0, NCUT,
+     O     CUTANG, IBACK, ISPEC )
+      CUTMEAN = 0.0D0
+      CUTM2   = 0.0D0
+      AMEAN   = DCMPLX(0.0D0,0.0D0)
+      AM2     = 0.0D0
       ALLOCATE(THETAOBS(NOBS),PHIOBS(NOBS),COSTHETAOBS(NOBS))
       ALLOCATE(KXOBS(NOBS),KYOBS(NOBS),KZOBS(NOBS))
       IOBS = 0
@@ -770,6 +803,24 @@ C
 C     ------------------------------------------------------------------
 C                             ALLOCATIONS
 C     ------------------------------------------------------------------
+C     ------------------------------------------------------------------
+C     Additional incidence-plane cut (exact specular/backscattering).
+C     Keep the original rectangular angular grid in the first NGRID
+C     entries.  CUTANG is signed from the downward vertical.
+C     ------------------------------------------------------------------
+      DO ICUT = 1,NCUT
+         IOBS = NGRID+ICUT
+         THETAOBS(IOBS) = PI-DABS(CUTANG(ICUT))
+         PHIOBS(IOBS) = MODULO(PHI0,2.0D0*PI)
+         IF (CUTANG(ICUT) .LT. 0.0D0) THEN
+            PHIOBS(IOBS) = MODULO(PHI0+PI,2.0D0*PI)
+         ENDIF
+         COSTHETAOBS(IOBS) = DCOS(THETAOBS(IOBS))
+         KPERP = K1*DSIN(DABS(CUTANG(ICUT)))
+         KXOBS(IOBS) = KPERP*DCOS(PHIOBS(IOBS))
+         KYOBS(IOBS) = KPERP*DSIN(PHIOBS(IOBS))
+         KZOBS(IOBS) = K1*COSTHETAOBS(IOBS)
+      END DO
       ALLOCATE(X(-NXY/2:NXY/2-1))
       ALLOCATE(Y(-NXY/2:NXY/2-1))
       ALLOCATE(H(-NXY/2:NXY/2-1,-NXY/2:NXY/2-1))
@@ -888,7 +939,7 @@ C        ---------------------------------------------------------------
             CALL TEST_GAUSSIAN_SURFACE()
          ENDIF
 C
-C        Write/plot only the first realization.
+C        Write surface data only for the first realization.
 C
          IF (ISRF .EQ. 1) THEN
             HEIGHT_FILENAME = 'Results/SurfaceHeight.dat'
@@ -903,7 +954,8 @@ C
      &            'WRITE_SURFACE_HEIGHT_NORMALS failed, INFO = ',INFO
                STOP
             ENDIF
-            CALL SYSTEM('gnuplot GnuPlot/SurfaceHeightNormalsPlot.plt')
+            CALL RUN_OPERATOR_PLOT('SurfaceHeightNormalsPlot.plt',
+     &                             ' ')
          ENDIF
 C
 C        Optional flat-surface diagnostic.
@@ -921,44 +973,11 @@ C
 C        ---------------------------------------------------------------
 C        Rigorous transition operator.
 C        ---------------------------------------------------------------
-         IF (ITERATIVE_SOLVER) THEN
-            CALL SOLVE_TRANSITION_OPERATOR_ONE_GMRES_MFREE_SHIFTED
-     I         ( NXY, NFFT, LXY, K1, MREF,
-     I           K0X, K0Y,
-     I           X, Y, H, NX, NY, NZ,
-     I           MAXIT, MRESTART, RTOL,
-     O           T21, RCOND_EST, RESMAX, INFO )
-         ELSE
-            ALLOCATE(QPP(2,2,-NFFT/2:NFFT/2-1,
-     &                   -NFFT/2:NFFT/2-1,
-     &                   -NFFT/2:NFFT/2-1,
-     &                   -NFFT/2:NFFT/2-1),STAT=ISTAT)
-            IF (ISTAT .NE. 0) STOP 'Allocation of QPP failed.'
-            ALLOCATE(QMP(2,2,-NFFT/2:NFFT/2-1,
-     &                   -NFFT/2:NFFT/2-1,
-     &                   -NFFT/2:NFFT/2-1,
-     &                   -NFFT/2:NFFT/2-1),STAT=ISTAT)
-            IF (ISTAT .NE. 0) STOP 'Allocation of QMP failed.'
-C
-            CALL COMPUTE_QPP_MATRIX_FAST_SHIFTED
-     I         ( NXY, NFFT, LXY, K1, MREF,
-     I           K0X, K0Y,
-     I           X, Y, H, NX, NY, NZ,
-     O           QPP, ISTAT )
-            IF (ISTAT .NE. 0) THEN
-               WRITE(6,'(A,I6)')
-     &            'COMPUTE_QPP_MATRIX_FAST_SHIFTED failed, ISTAT = ',
-     &            ISTAT
-               STOP
-            ENDIF
-C
-            CALL SOLVE_TRANSITION_OPERATOR_ONE_OPENMP_SHIFTED1
-     I         ( NFFT, LXY, QPP,
-     O           T21, RCOND_EST, RESMAX, INFO )
-C
-            IF (ALLOCATED(QMP)) DEALLOCATE(QMP)
-            IF (ALLOCATED(QPP)) DEALLOCATE(QPP)
-         ENDIF
+         CALL SOLVE_SHIFTED_SURFACE_MODES
+     I      ( 1, ITERATIVE_SOLVER, NXY, NFFT, LXY, K1, MREF,
+     I        K0X, K0Y, X, Y, H, NX, NY, NZ,
+     I        MAXIT, MRESTART, RTOL,
+     O        T21, RCOND_EST, RESMAX, INFO )
          IF (INFO .NE. 0) THEN
             NSRF_FAILED = NSRF_FAILED+1
             WRITE(6,'(/,A,I6,A,I8)')
@@ -1094,6 +1113,13 @@ C        ---------------------------------------------------------------
             STOP
          ENDIF
 C
+C        Align the fixed polar basis used by the spectral solver
+C        with the requested azimuthal polarization basis.
+         CALL ALIGN_FAR_FIELD_POLAR_BASIS
+     I      ( K1, NOBS, K0X, K0Y, PHI0,
+     I        KXOBS, KYOBS, PHIOBS,
+     I        R21OBS )
+C
          CALL COMPUTE_FAR_FIELD_AT_ANGLES_ONE
      I      ( K1, NOBS,
      I        THETAOBS, PHIOBS, COSTHETAOBS,
@@ -1115,6 +1141,35 @@ C
      &                     + CDABS(FROBS(1,IOBS))**2
      &                     + CDABS(FROBS(2,IOBS))**2
          END DO
+C        Accumulate pointwise intensity moments on the angular cut.
+         DO ICUT = 1,NCUT
+            IOBS = NGRID+ICUT
+            CALL UPDATE_INCIDENCE_CUT_MOMENTS
+     I         ( NSRF_VALID, FROBS(1,IOBS),
+     I           CUTMEAN(1,ICUT), CUTM2(1,ICUT) )
+            CALL UPDATE_POLARIZED_CUT_MOMENTS
+     I         ( NSRF_VALID, ASROBS(1,1,IOBS),
+     I           FROBS(1,IOBS),
+     I           AMEAN(1,1,ICUT), AM2(1,1,ICUT) )
+            IF (COMPUTE_KIRCHHOFF) THEN
+               CALL UPDATE_INCIDENCE_CUT_MOMENTS
+     I            ( NSRF_VALID, FROBS_KA(1,IOBS),
+     I              CUTMEAN(2,ICUT), CUTM2(2,ICUT) )
+               CALL UPDATE_POLARIZED_CUT_MOMENTS
+     I         ( NSRF_VALID, ASROBS_KA(1,1,IOBS),
+     I           FROBS_KA(1,IOBS),
+     I           AMEAN(1,2,ICUT), AM2(1,2,ICUT) )
+            ENDIF
+            IF (COMPUTE_SOLS) THEN
+               CALL UPDATE_INCIDENCE_CUT_MOMENTS
+     I            ( NSRF_VALID, FROBS_SOLS(1,IOBS),
+     I              CUTMEAN(3,ICUT), CUTM2(3,ICUT) )
+               CALL UPDATE_POLARIZED_CUT_MOMENTS
+     I         ( NSRF_VALID, ASROBS_SOLS(1,1,IOBS),
+     I           FROBS_SOLS(1,IOBS),
+     I           AMEAN(1,3,ICUT), AM2(1,3,ICUT) )
+            ENDIF
+         END DO
          WRITE(6,'(A,I8,A,1PE14.6)')
      &      'Completed realization ',ISRF,
      &      ', T-operator residual = ',RESMAX
@@ -1129,7 +1184,7 @@ C           Rigorous ensemble-averaged total intensity.
 C
             NUMCONV = 0.0D0
             DENCONV = 0.0D0
-            DO IOBS = 1,NOBS
+            DO IOBS = 1,NGRID
                CURAVG = ITOT_SUM(IOBS)/DBLE(NSRF_VALID)
                IF (NCONVCHK .GT. 1) THEN
                   OLDAVG = ITOT_OLD(IOBS)
@@ -1153,7 +1208,7 @@ C
             IF (COMPUTE_KIRCHHOFF) THEN
                NUMCONV = 0.0D0
                DENCONV = 0.0D0
-               DO IOBS = 1,NOBS
+               DO IOBS = 1,NGRID
                   CURAVG = ITOT_SUM_KA(IOBS)/DBLE(NSRF_VALID)
                   IF (NCONVCHK .GT. 1) THEN
                      OLDAVG = ITOT_OLD_KA(IOBS)
@@ -1178,7 +1233,7 @@ C
             IF (COMPUTE_SOLS) THEN
                NUMCONV = 0.0D0
                DENCONV = 0.0D0
-               DO IOBS = 1,NOBS
+               DO IOBS = 1,NGRID
                   CURAVG = ITOT_SUM_SOLS(IOBS)/DBLE(NSRF_VALID)
                   IF (NCONVCHK .GT. 1) THEN
                      OLDAVG = ITOT_OLD_SOLS(IOBS)
@@ -1235,6 +1290,20 @@ C
             ENSEMBLE_CONVERGED = CONVERGED_RIG .AND.
      &                           CONVERGED_KA .AND.
      &                           CONVERGED_SOLS
+C           The global norm may be insensitive to weak backscattering.
+C           Require a pointwise standard-error test for the rigorous
+C           intensity at the exact backscattering direction as well.
+            BACKERR = 1.0D100
+            IF (NSRF_VALID .GT. 1 .AND.
+     &          CUTMEAN(1,IBACK) .GT. 0.0D0) THEN
+               CUTSE = DSQRT(DMAX1(0.0D0,CUTM2(1,IBACK))
+     &                 /DBLE(NSRF_VALID-1)/DBLE(NSRF_VALID))
+               BACKERR = CUTSE/CUTMEAN(1,IBACK)
+            ENDIF
+            WRITE(6,'(A,1PE16.8)')
+     &         'Backscattering relative standard error = ',BACKERR
+            ENSEMBLE_CONVERGED = ENSEMBLE_CONVERGED .AND.
+     &         NSRF_VALID .GE. 10 .AND. BACKERR .LE. RTOL_SRF
             NSRF_LASTCHK = NSRF_VALID
 C
             IF (ENSEMBLE_CONVERGED) THEN
@@ -1303,84 +1372,60 @@ C     ------------------------------------------------------------------
      &   'WRITE ENSEMBLE-AVERAGED FAR-FIELD QUANTITIES'
 C
 C     --- rigorous ---
+      CALL WRITE_POLARIZED_INCIDENCE_CUT
+     I   ( 'T', NCUT, NSRF_VALID, CUTANG, PHI0,
+     I     THETA0, LXY, AMEAN, AM2,
+     I     COMPUTE_KIRCHHOFF, COMPUTE_SOLS,
+     O     INFO )
+      IF (INFO .NE. 0) STOP 'Writing polarized cut failed.'
+C
+      CALL WRITE_INCIDENCE_PLANE_CUT
+     I   ( 'T', NCUT, NSRF_VALID, CUTANG, PHI0,
+     I     IBACK, ISPEC, CUTMEAN, CUTM2,
+     I     COMPUTE_KIRCHHOFF, COMPUTE_SOLS,
+     O     INFO )
+      IF (INFO .NE. 0) STOP 'Writing incidence-plane cut failed.'
+C
       FILENAME = 'Results/FarFieldObservationGrid.dat'
       CALL WRITE_ENSEMBLE_AVERAGED_FAR_FIELD
-     I   ( NTHETAOBS, NPHIOBS, NOBS, NSRF_VALID,
+     I   ( NTHETAOBS, NPHIOBS, NGRID, NSRF_VALID,
      I     THETAOBS, PHIOBS,
      I     IFPHI_SUM, IFTHETA_SUM, ITOT_SUM,
      I     FILENAME,
      O     INFO )
       IF (INFO .NE. 0) STOP 'Writing rigorous average failed.'
 
-C     Plot the ensemble-averaged rigorous far field using the same
-C     gnuplot script as in the original single-realization routine.
-C
-      INQUIRE(FILE='GnuPlot/FarFieldObservationGridPlot.plt',
-     &        EXIST=PLOTFILE_EXISTS)
-      IF (.NOT.PLOTFILE_EXISTS) THEN
-         WRITE(6,'(A)')
-     &      'Fortran cannot find FarFieldObservationGridPlot.plt'
-         CALL SYSTEM('pwd')
-         CALL SYSTEM('ls -lb')
-         STOP
-      ENDIF
-      CALL SYSTEM('gnuplot -p GnuPlot/FarFieldObservationGridPlot.plt')
+      CALL RUN_OPERATOR_PLOT(
+     &      'FarFieldObservationGridPlot.plt',' ')
 C
 C     --- Kirchhoff ---
       IF (COMPUTE_KIRCHHOFF) THEN
          FILENAME = 'Results/FarFieldObservationGridKirchhoff.dat'
          CALL WRITE_ENSEMBLE_AVERAGED_FAR_FIELD
-     I      ( NTHETAOBS, NPHIOBS, NOBS, NSRF_VALID,
+     I      ( NTHETAOBS, NPHIOBS, NGRID, NSRF_VALID,
      I        THETAOBS, PHIOBS,
      I        IFPHI_SUM_KA, IFTHETA_SUM_KA, ITOT_SUM_KA,
      I        FILENAME,
      O        INFO )
          IF (INFO .NE. 0) STOP 'Writing Kirchhoff average failed.'
 
-C        Plot the ensemble-averaged Kirchhoff far field using the
-C        original Kirchhoff gnuplot script.
-C
-         INQUIRE(FILE=
-     &          'GnuPlot/FarFieldObservationGridKirchhoffPlot.plt',
-     &           EXIST=PLOTFILE_EXISTS)
-         IF (.NOT.PLOTFILE_EXISTS) THEN
-            WRITE(6,'(A)')
-     &         'Fortran cannot find ',
-     &         'FarFieldObservationGridKirchhoffPlot.plt'
-            CALL SYSTEM('pwd')
-            CALL SYSTEM('ls -lb')
-            STOP
-         ENDIF
-         CALL SYSTEM(
-     &  'gnuplot -p GnuPlot/FarFieldObservationGridKirchhoffPlot.plt')
+         CALL RUN_OPERATOR_PLOT(
+     &      'FarFieldObservationGridKirchhoffPlot.plt',' ')
       ENDIF
 
 C     --- SOLS ---
       IF (COMPUTE_SOLS) THEN
          FILENAME = 'Results/FarFieldObservationGridSOLS.dat'
          CALL WRITE_ENSEMBLE_AVERAGED_FAR_FIELD
-     I      ( NTHETAOBS, NPHIOBS, NOBS, NSRF_VALID,
+     I      ( NTHETAOBS, NPHIOBS, NGRID, NSRF_VALID,
      I        THETAOBS, PHIOBS,
      I        IFPHI_SUM_SOLS, IFTHETA_SUM_SOLS, ITOT_SUM_SOLS,
      I        FILENAME,
      O        INFO )
          IF (INFO .NE. 0) STOP 'Writing SOLS average failed.'
 
-C        Plot the ensemble-averaged SOLS far field using the original
-C        SOLS gnuplot script.
-C
-         INQUIRE(FILE='GnuPlot/FarFieldObservationGridSOLSPlot.plt',
-     &           EXIST=PLOTFILE_EXISTS)
-         IF (.NOT.PLOTFILE_EXISTS) THEN
-            WRITE(6,'(A)')
-     &         'Fortran cannot find ',
-     &         'FarFieldObservationGridSOLSPlot.plt'
-            CALL SYSTEM('pwd')
-            CALL SYSTEM('ls -lb')
-            STOP
-         ENDIF
-         CALL SYSTEM(
-     &      'gnuplot -p GnuPlot/FarFieldObservationGridSOLSPlot.plt')
+         CALL RUN_OPERATOR_PLOT(
+     &      'FarFieldObservationGridSOLSPlot.plt',' ')
       ENDIF
 C     ------------------------------------------------------------------
 C     MAXIMA OF ENSEMBLE-AVERAGED INTENSITY
@@ -1529,21 +1574,91 @@ C     ------------------------------------------------------------------
       RETURN
       END
 C     ******************************************************************
+      SUBROUTINE SOLVE_SHIFTED_SURFACE_MODES
+     I    ( METHOD, ITERATIVE, NXY, NF, LXY, K1, MREF, KX, KY,
+     I      X, Y, H, NX, NY, NZ, MAXIT, MRESTART, RTOL,
+     O      MODES, RCOND, RESID, INFO )
+C     Common solve for production and the fixed-realization grid test.
+      IMPLICIT NONE
+      INTEGER METHOD,NXY,NF,MAXIT,MRESTART,INFO,ISTAT,LO,HI
+      LOGICAL ITERATIVE
+      REAL*8 LXY,K1,KX,KY,X(NXY),Y(NXY),H(NXY,NXY),NX(NXY,NXY),
+     &       NY(NXY,NXY),NZ(NXY,NXY),RTOL,RCOND,RESID
+      COMPLEX*16 MREF,MODES(2,2,-NF/2:NF/2-1,-NF/2:NF/2-1)
+      COMPLEX*16, ALLOCATABLE :: Q(:,:,:,:,:,:), RHS(:,:,:,:)
+      IF (ITERATIVE) THEN
+        IF (METHOD .EQ. 1) THEN
+          CALL SOLVE_TRANSITION_OPERATOR_ONE_GMRES_MFREE_SHIFTED
+     I      ( NXY,NF,LXY,K1,MREF,KX,KY,X,Y,H,NX,NY,NZ,
+     I        MAXIT,MRESTART,RTOL,
+     O        MODES,RCOND,RESID,INFO )
+        ELSE
+          CALL SOLVE_REFLECTION_OPERATOR_ONE_GMRES_MFREE_SHIFTED
+     I      ( NXY,NF,LXY,K1,MREF,KX,KY,X,Y,H,NX,NY,NZ,
+     I        MAXIT,MRESTART,RTOL,
+     O        MODES,RCOND,RESID,INFO )
+        ENDIF
+        RETURN
+      ENDIF
+      LO = -NF/2
+      HI = NF/2-1
+      ALLOCATE(Q(2,2,LO:HI,LO:HI,LO:HI,LO:HI),STAT=ISTAT)
+      IF (ISTAT .NE. 0) STOP 'Allocation of shifted Q failed.'
+      IF (METHOD .EQ. 1) THEN
+        CALL COMPUTE_QPP_MATRIX_FAST_SHIFTED
+     I    ( NXY,NF,LXY,K1,MREF,KX,KY,X,Y,H,NX,NY,NZ,
+     O      Q,ISTAT )
+        IF (ISTAT .NE. 0) STOP 'Shifted Q++ assembly failed.'
+        CALL SOLVE_TRANSITION_OPERATOR_ONE_OPENMP_SHIFTED1
+     I    ( NF,LXY,Q,
+     O      MODES,RCOND,RESID,INFO )
+      ELSE
+        ALLOCATE(RHS(2,2,LO:HI,LO:HI),STAT=ISTAT)
+        IF (ISTAT .NE. 0) STOP 'Allocation of shifted RHS failed.'
+        CALL COMPUTE_Q_REFLECTION_MATRIX_FAST_SHIFTED
+     I    ( NXY,NF,LXY,K1,MREF,KX,KY,X,Y,H,NX,NY,NZ,
+     O      Q,ISTAT )
+        IF (ISTAT .NE. 0) STOP 'Shifted reflection Q assembly failed.'
+        CALL COMPUTE_P_RHS_FAST_SHIFTED
+     I    ( NXY,NF,LXY,K1,MREF,KX,KY,X,Y,H,NX,NY,NZ,
+     O      RHS,ISTAT )
+        IF (ISTAT .NE. 0) STOP 'Shifted reflection RHS failed.'
+        CALL SOLVE_REFLECTION_OPERATOR_ONE_OPENMP_SHIFTED
+     I    ( NF,LXY,Q,RHS,.FALSE.,.TRUE.,
+     O      MODES,RCOND,RESID,INFO )
+      ENDIF
+      END
+C     ******************************************************************
       SUBROUTINE RoughSurfaceShiftedConvergenceNFFT
      I         ( WAVELENGTH, MREF, SIGMAH, CORRL,
      I           NXYMAX, NFFT_START, NFFTMAX,
      I           THETA0, PHI0, ALPHAPOL, E0AMP,
      O           NXY, NFFT, CONVERGE )
+C     Compatibility entry point for the original direct T test.
+      IMPLICIT NONE
+      REAL*8 WAVELENGTH,SIGMAH,CORRL,THETA0,PHI0,ALPHAPOL,LXY
+      COMPLEX*16 MREF,E0AMP
+      INTEGER NXYMAX,NFFT_START,NFFTMAX,NXY,NFFT
+      LOGICAL CONVERGE
+      LXY = 10.D0*WAVELENGTH
+      CALL CHECK_SHIFTED_NFFT_CONFIG
+     I    ( WAVELENGTH,MREF,SIGMAH,CORRL,NXYMAX,NFFT_START,NFFTMAX,
+     I      THETA0,PHI0,ALPHAPOL,E0AMP,1,.FALSE.,1,1,1.D-3,LXY,
+     O      NXY,NFFT,CONVERGE )
+      END
+C     ******************************************************************
+      SUBROUTINE CHECK_SHIFTED_NFFT_CONFIG
+     I         ( WAVELENGTH, MREF, SIGMAH, CORRL,
+     I           NXYMAX, NFFT_START, NFFTMAX,
+     I           THETA0, PHI0, ALPHAPOL, E0AMP,
+     I           METHOD, ITERATIVE, MAXIT, MRESTART, RTOL, LXYC,
+     O           NXY, NFFT, CONVERGE )
 C     ------------------------------------------------------------------
 C     NFFT-convergence test for ONE FIXED Gaussian rough-surface
 C     realization.
 C
-C     The physical surface is generated ONCE on the fixed fine grid
-C
-C            LXY = 10 * WAVELENGTH,
-C            NXYMAX = fixed input value.
-C
-C     NFFT starts at 32 and is increased in steps of 4 up to NFFTMAX.
+C     Use the same adjusted cell, spatial grid, operator formulation
+C     and solver settings as the ensuing production calculation.
 C
 C     Two relative changes are reported:
 C
@@ -1557,7 +1672,9 @@ C     ------------------------------------------------------------------
 C
 C     --- arguments ---
       INTEGER          NXYMAX, NFFT_START, NFFTMAX
-      INTEGER          NXY, NFFT
+      INTEGER          NXY, NFFT, METHOD, MAXIT, MRESTART
+      LOGICAL          ITERATIVE
+      REAL*8           RTOL
       REAL*8           WAVELENGTH, SIGMAH, CORRL
       REAL*8           THETA0, PHI0, ALPHAPOL
       COMPLEX*16       MREF, E0AMP
@@ -1572,7 +1689,6 @@ C     --- integer variables ---
       INTEGER          ISEED, ISTAT, INFO
       INTEGER          NTHETAOBS, NPHIOBS, NOBS
       INTEGER          ITHETA, IPHI, IOBS
-      INTEGER          IU, IV
 C
 C     --- physical/numerical parameters ---
       REAL*8           PI, K1, LXYC, DK, DX
@@ -1585,8 +1701,6 @@ C     --- physical/numerical parameters ---
       REAL*8           RCOND_EST, RESMAX
       REAL*8           NUMERR, DENERR, RELERR_L2, TOLL2
       REAL*8           IMAX_CUR, IMAX_OLD, RELERR_MAX
-      REAL*8           KXMODE, KYMODE, GRAZVAL, GRAZMIN
-      REAL*8           GRAZTOL
 C
 C     --- fixed surface arrays, generated once ---
       REAL*8, ALLOCATABLE :: X(:), Y(:)
@@ -1594,8 +1708,7 @@ C     --- fixed surface arrays, generated once ---
       REAL*8, ALLOCATABLE :: NX(:,:), NY(:,:), NZ(:,:)
 C
 C     --- rigorous transition/reflection/far-field arrays ---
-      COMPLEX*16, ALLOCATABLE :: QPP(:,:,:,:,:,:)
-      COMPLEX*16, ALLOCATABLE :: T21(:,:,:,:)
+      COMPLEX*16, ALLOCATABLE :: MODES(:,:,:,:)
       COMPLEX*16, ALLOCATABLE :: R21OBS(:,:,:)
       COMPLEX*16, ALLOCATABLE :: ASROBS(:,:,:)
       COMPLEX*16, ALLOCATABLE :: FROBS(:,:)
@@ -1615,15 +1728,10 @@ C     ------------------------------------------------------------------
 C
 C     --- intialize output ---
       NFFT = NFFT_START
-      NXY  = 2*NFFT
+      NXY  = NXYMAX
       CONVERGE = .FALSE.
 
       K1 = 2.0D0*PI/WAVELENGTH
-C
-C     Keep the physical size EXACTLY fixed during the convergence test.
-C
-      LXYC = 10.0D0*WAVELENGTH
-      DK   = 2.0D0*PI/LXYC
 C
 C     Use one deterministic realization for all convergence steps.
 C
@@ -1640,6 +1748,8 @@ C
          WRITE(6,'(A)') 'Invalid incident zenith angle THETA0.'
          STOP
       ENDIF
+      IF (NFFT_START .LT. 2 .OR. MOD(NFFT_START,2) .NE. 0
+     &    .OR. MOD(NFFTMAX,2) .NE. 0) STOP 'Invalid NFFT test grid.'
       IF (NFFTMAX .LT. NFFT_START) THEN
          WRITE(6,'(A,I8)')
      &      'NFFTMAX is smaller than NFFT_START = ',NFFT_START
@@ -1660,6 +1770,13 @@ C
       K0X = K1*DSIN(THETA0R)*DCOS(PHI0R)
       K0Y = K1*DSIN(THETA0R)*DSIN(PHI0R)
       K0Z = K1*DCOS(THETA0R)
+C     The finest candidate contains every tested mode. Adjust only
+C     once, before generating the surface, and return this same LXY.
+      CALL ADJUST_LXY_AVOID_GRAZING_SHIFTED
+     I    ( NFFTMAX,K1,K0X,K0Y,LXYC,
+     O      ISTAT )
+      IF (ISTAT .LT. 0) STOP 'No admissible cell for NFFT test.'
+      DK = 2.0D0*PI/LXYC
 C     ------------------------------------------------------------------
 C                        GENERATE ONE FIXED ROUGH SURFACE
 C     ------------------------------------------------------------------
@@ -1721,7 +1838,7 @@ C
       WRITE(6,'(A)') 'NFFT GRID-CONVERGENCE TEST'
       WRITE(6,'(A)') '--------------------------'
       WRITE(6,'(A,1PE14.6)') 'WAVELENGTH = ',WAVELENGTH
-      WRITE(6,'(A,1PE14.6)') 'LXY = 10*WAVELENGTH = ',LXYC
+      WRITE(6,'(A,1PE14.6)') 'Fixed LXY = ',LXYC
       WRITE(6,'(A,1PE14.6)') 'Fixed DK = ',DK
       WRITE(6,'(A,I8)')      'NFFT start = ',NFFT_START
       WRITE(6,'(A,I8)')      'NFFT step  = ',NFFT_STEP
@@ -1731,78 +1848,26 @@ C
 C     ------------------------------------------------------------------
 C                         NFFT CONVERGENCE LOOP
 C     ------------------------------------------------------------------
-      ISTEP = 0
-      DO NFFTC = NFFT_START,NFFTMAX,NFFT_STEP
-         ISTEP = ISTEP+1
-C        ---------------------------------------------------------------
-C        With fixed LXY we must not call ADJUST_LXY_AVOID_GRAZING_SHIFTED.
-C        Instead, diagnose an accidentally exact grazing shifted mode.
-C        ---------------------------------------------------------------
-         GRAZMIN = 1.0D100
-         DO IU = -NFFTC/2,NFFTC/2-1
-            KXMODE = K0X+DBLE(IU)*DK
-            DO IV = -NFFTC/2,NFFTC/2-1
-               KYMODE = K0Y+DBLE(IV)*DK
-               GRAZVAL = DABS(K1*K1-KXMODE*KXMODE-KYMODE*KYMODE)
-               GRAZMIN = DMIN1(GRAZMIN,GRAZVAL)
-            END DO
-         END DO
-         GRAZTOL = 1.0D-12*K1*K1
-         IF (GRAZMIN .LE. GRAZTOL) THEN
-            WRITE(6,*)
-            WRITE(6,'(A,I8)')
-     &         'Exact/near grazing shifted mode for NFFT = ',NFFTC
-            WRITE(6,'(A,1PE16.8)')
-     &         'Minimum |K1^2-KPERP^2| = ',GRAZMIN
-            WRITE(6,'(A)')
-     &         'LXY is kept fixed; convergence test stopped.'
-            STOP
-         ENDIF
+      WRITE(6,*) 'Method, iterative solver = ',METHOD,ITERATIVE
+      DO ISTEP=1,1+(NFFTMAX-NFFT_START+NFFT_STEP-1)/NFFT_STEP
+         NFFTC = MIN(NFFTMAX,NFFT_START+(ISTEP-1)*NFFT_STEP)
 C        ---------------------------------------------------------------
 C        Allocate only NFFT-dependent arrays.
 C        ---------------------------------------------------------------
-         ALLOCATE(T21(2,2,-NFFTC/2:NFFTC/2-1,
+         ALLOCATE(MODES(2,2,-NFFTC/2:NFFTC/2-1,
      &                    -NFFTC/2:NFFTC/2-1))
          ALLOCATE(R21OBS(2,2,NOBS))
          ALLOCATE(ASROBS(2,2,NOBS))
          ALLOCATE(FROBS(2,NOBS))
 C        ---------------------------------------------------------------
-C        Rigorous transition operator: direct stored-matrix solver.
-C        ---------------------------------------------------------------
-         ALLOCATE(QPP(2,2,-NFFTC/2:NFFTC/2-1,
-     &                   -NFFTC/2:NFFTC/2-1,
-     &                   -NFFTC/2:NFFTC/2-1,
-     &                   -NFFTC/2:NFFTC/2-1),STAT=ISTAT)
-         IF (ISTAT .NE. 0) THEN
-            WRITE(6,'(A,I8)')
-     &         'Allocation of QPP failed for NFFT = ',NFFTC
-            STOP
-         ENDIF
-C
-         CALL COMPUTE_QPP_MATRIX_FAST_SHIFTED
-     I      ( NXYMAX, NFFTC, LXYC, K1, MREF,
-     I        K0X, K0Y,
-     I        X, Y, H, NX, NY, NZ,
-     O        QPP, ISTAT )
-C
-         IF (ISTAT .NE. 0) THEN
-            WRITE(6,'(A,I8,A,I8)')
-     &         'COMPUTE_QPP_MATRIX_FAST_SHIFTED failed for NFFT = ',
-     &         NFFTC,', ISTAT = ',ISTAT
-            IF (ALLOCATED(QPP)) DEALLOCATE(QPP)
-            STOP
-         ENDIF
-C
-         CALL SOLVE_TRANSITION_OPERATOR_ONE_OPENMP_SHIFTED1
-     I      ( NFFTC, LXYC, QPP,
-     O        T21, RCOND_EST, RESMAX, INFO )
-C
-         IF (ALLOCATED(QPP)) DEALLOCATE(QPP)
-C
+         CALL SOLVE_SHIFTED_SURFACE_MODES
+     I      ( METHOD,ITERATIVE,NXYMAX,NFFTC,LXYC,K1,MREF,K0X,K0Y,
+     I        X,Y,H,NX,NY,NZ,MAXIT,MRESTART,RTOL,
+     O        MODES,RCOND_EST,RESMAX,INFO )
          IF (INFO .NE. 0) THEN
             WRITE(6,*)
             WRITE(6,'(A,I8,A,I8)')
-     &         'T-operator failed for NFFT = ',NFFTC,
+     &         'Operator solve failed for NFFT = ',NFFTC,
      &         ', INFO = ',INFO
             STOP
          ENDIF
@@ -1810,13 +1875,23 @@ C        ---------------------------------------------------------------
 C        Rigorous reflection operator and far field on the SAME fixed
 C        observation-angle grid for every NFFT.
 C        ---------------------------------------------------------------
-         CALL COMPUTE_REFLECTION_OPERATOR_AT_ANGLES_FAST_SHIFTED
+         IF (METHOD .EQ. 1) THEN
+           CALL COMPUTE_REFLECTION_OPERATOR_AT_ANGLES_FAST_SHIFTED
      I      ( NXYMAX, NFFTC, LXYC, K1, MREF,
      I        K0X, K0Y,
      I        X, Y, H, NX, NY, NZ,
      I        NOBS, KXOBS, KYOBS, KZOBS,
-     I        T21,
+     I        MODES,
      O        R21OBS, INFO )
+         ELSE
+           CALL COMPUTE_REFLECTION_OPERATOR_AT_ANGLES_FROM_RGRID
+     I      ( NXYMAX, NFFTC, LXYC, K1, MREF,
+     I        K0X, K0Y,
+     I        X, Y, H, NX, NY, NZ,
+     I        NOBS, KXOBS, KYOBS, KZOBS,
+     I        MODES,
+     O        R21OBS, INFO )
+         ENDIF
          IF (INFO .NE. 0) THEN
             WRITE(6,'(A,I8,A,I8)')
      &         'R-operator failed for NFFT = ',NFFTC,
@@ -1824,6 +1899,8 @@ C        ---------------------------------------------------------------
             STOP
          ENDIF
 C
+         CALL ALIGN_FAR_FIELD_POLAR_BASIS
+     I      ( K1,NOBS,K0X,K0Y,PHI0R,KXOBS,KYOBS,PHIOBS,R21OBS )
          CALL COMPUTE_FAR_FIELD_AT_ANGLES_ONE
      I      ( K1, NOBS,
      I        THETAOBS, PHIOBS, COSTHETAOBS,
@@ -1849,6 +1926,7 @@ C
             IMAX_CUR = DMAX1(IMAX_CUR,ITOT_CUR(IOBS))
          END DO
 C
+         NFFT = NFFTC
          IF (ISTEP .EQ. 1) THEN
             WRITE(6,'(A,I3,A,I3,A)')
      &         'ISTEP = ', ISTEP,
@@ -1881,14 +1959,11 @@ C
      &         ', RELERR_MAX = ', RELERR_MAX
 
             IF ( RELERR_L2 .LT. TOLL2 ) THEN
-               NFFT = NFFTC - NFFT_STEP
-               NXY  = 2*NFFT
                CONVERGE = .TRUE.
-               IF (ALLOCATED(QPP))    DEALLOCATE(QPP)
                IF (ALLOCATED(FROBS))  DEALLOCATE(FROBS)
                IF (ALLOCATED(ASROBS)) DEALLOCATE(ASROBS)
                IF (ALLOCATED(R21OBS)) DEALLOCATE(R21OBS)
-               IF (ALLOCATED(T21))    DEALLOCATE(T21)
+               IF (ALLOCATED(MODES))    DEALLOCATE(MODES)
                GOTO 1
             END IF
          ENDIF
@@ -1898,11 +1973,10 @@ C
 C        ---------------------------------------------------------------
 C        Deallocate all resolution-dependent arrays before NFFT changes.
 C        ---------------------------------------------------------------
-         IF (ALLOCATED(QPP))   DEALLOCATE(QPP)
          IF (ALLOCATED(FROBS))  DEALLOCATE(FROBS)
          IF (ALLOCATED(ASROBS)) DEALLOCATE(ASROBS)
          IF (ALLOCATED(R21OBS)) DEALLOCATE(R21OBS)
-         IF (ALLOCATED(T21))    DEALLOCATE(T21)
+         IF (ALLOCATED(MODES))    DEALLOCATE(MODES)
 C
       END DO
 1     CONTINUE
@@ -1941,7 +2015,7 @@ C     ******************************************************************
       SUBROUTINE RoughSurfaceShiftedEnsembleR
      I         ( WAVELENGTH, MREF, SIGMAH, CORRL,
      I           LXY, NXY, NFFT, NSRF, NSRFSTP,
-     I           THETA0, PHI0, ALPHAPOL, E0AMP,
+     I           THETA_DEG_IN, PHI_DEG_IN, POL_DEG_IN, E0AMP,
      I           ITERATIVE_SOLVER, MAXIT, MRESTART, RTOL, RTOL_SRF,
      I           COMPUTE_KIRCHHOFF, COMPUTE_SOLS )
 C     ------------------------------------------------------------------
@@ -1966,6 +2040,7 @@ C     ------------------------------------------------------------------
 C     --- arguments ---
       INTEGER          NXY, NFFT, NSRF, NSRFSTP, MAXIT, MRESTART
       REAL*8           WAVELENGTH, SIGMAH, CORRL, LXY
+      REAL*8           THETA_DEG_IN, PHI_DEG_IN, POL_DEG_IN
       REAL*8           THETA0, PHI0, ALPHAPOL, RTOL, RTOL_SRF
       COMPLEX*16       MREF, E0AMP
       LOGICAL          ITERATIVE_SOLVER
@@ -1976,6 +2051,13 @@ C     --- integer variables ---
       INTEGER          ISRF, ISTAT, INFO
       INTEGER          NSRF_VALID, NSRF_FAILED
       INTEGER          NTHETAOBS, NPHIOBS, NOBS
+      INTEGER          NGRID, NCUT, IBACK, ISPEC, ICUT
+      PARAMETER        ( NCUT = 361 )
+      REAL*8           CUTANG(NCUT), CUTMEAN(3,NCUT)
+      REAL*8           CUTM2(3,NCUT), CUTSE, BACKERR
+C     Complex amplitude moments: four Jones and two field components.
+      COMPLEX*16       AMEAN(6,3,NCUT)
+      REAL*8           AM2(6,3,NCUT)
       INTEGER          ITHETA, IPHI, IOBS
       INTEGER          IOBS_MAX, IOBS_MAX_KA, IOBS_MAX_SOLS
       INTEGER          IX, IY
@@ -2002,7 +2084,6 @@ C     --- convergence over surface realizations ---
 C     --- execution controls ---
       LOGICAL          CHECK_SURFACE
       LOGICAL          FLAT_SURFACE
-      LOGICAL          PLOTFILE_EXISTS
 
 C     --- filenames ---
       CHARACTER*72     FILENAME
@@ -2017,8 +2098,6 @@ C     ------------------------------------------------------------------
 C     ------------------------------------------------------------------
 C     Stored direct reflection-equation arrays.
 C     ------------------------------------------------------------------
-      COMPLEX*16, ALLOCATABLE :: QREF(:,:,:,:,:,:)
-      COMPLEX*16, ALLOCATABLE :: PRHS(:,:,:,:)
       COMPLEX*16, ALLOCATABLE :: R21GRID(:,:,:,:)
 C     ------------------------------------------------------------------
 C     Independent observation-angle grid.
@@ -2082,9 +2161,9 @@ C
       FLAT_SURFACE  = .FALSE.
 c
 c     --- convert angles in radians ---
-      THETA0   = THETA0 * PI / 180.D0
-      PHI0     = PHI0 * PI / 180.D0
-      ALPHAPOL = ALPHAPOL * PI/180.D0
+      THETA0   = THETA_DEG_IN * PI / 180.D0
+      PHI0     = PHI_DEG_IN * PI / 180.D0
+      ALPHAPOL = POL_DEG_IN * PI/180.D0
 C     ------------------------------------------------------------------
 C                           PARAMETERS
 C     ------------------------------------------------------------------
@@ -2172,7 +2251,15 @@ C     ------------------------------------------------------------------
      &           /DTHETAOBS_DEG)+1
       NPHIOBS = NINT((PHIOBS_MAX_DEG-PHIOBS_MIN_DEG)
      &         /DPHIOBS_DEG)+1
-      NOBS = NTHETAOBS*NPHIOBS
+      NGRID = NTHETAOBS*NPHIOBS
+      NOBS = NGRID+NCUT
+      CALL BUILD_INCIDENCE_PLANE_CUT
+     I   ( THETA0, NCUT,
+     O     CUTANG, IBACK, ISPEC )
+      CUTMEAN = 0.0D0
+      CUTM2   = 0.0D0
+      AMEAN   = DCMPLX(0.0D0,0.0D0)
+      AM2     = 0.0D0
       ALLOCATE(THETAOBS(NOBS),PHIOBS(NOBS),COSTHETAOBS(NOBS))
       ALLOCATE(KXOBS(NOBS),KYOBS(NOBS),KZOBS(NOBS))
       IOBS = 0
@@ -2198,6 +2285,24 @@ C     ------------------------------------------------------------------
 C     ------------------------------------------------------------------
 C                          ALLOCATIONS
 C     ------------------------------------------------------------------
+C     ------------------------------------------------------------------
+C     Additional incidence-plane cut (exact specular/backscattering).
+C     Keep the original rectangular angular grid in the first NGRID
+C     entries.  CUTANG is signed from the downward vertical.
+C     ------------------------------------------------------------------
+      DO ICUT = 1,NCUT
+         IOBS = NGRID+ICUT
+         THETAOBS(IOBS) = PI-DABS(CUTANG(ICUT))
+         PHIOBS(IOBS) = MODULO(PHI0,2.0D0*PI)
+         IF (CUTANG(ICUT) .LT. 0.0D0) THEN
+            PHIOBS(IOBS) = MODULO(PHI0+PI,2.0D0*PI)
+         ENDIF
+         COSTHETAOBS(IOBS) = DCOS(THETAOBS(IOBS))
+         KPERP = K1*DSIN(DABS(CUTANG(ICUT)))
+         KXOBS(IOBS) = KPERP*DCOS(PHIOBS(IOBS))
+         KYOBS(IOBS) = KPERP*DSIN(PHIOBS(IOBS))
+         KZOBS(IOBS) = K1*COSTHETAOBS(IOBS)
+      END DO
       ALLOCATE(X(-NXY/2:NXY/2-1))
       ALLOCATE(Y(-NXY/2:NXY/2-1))
       ALLOCATE(H(-NXY/2:NXY/2-1,-NXY/2:NXY/2-1))
@@ -2319,7 +2424,7 @@ C        ---------------------------------------------------------------
             CALL TEST_GAUSSIAN_SURFACE()
          ENDIF
 C
-C        Write/plot only the first realization.
+C        Write surface data only for the first realization.
 C
          IF (ISRF .EQ. 1) THEN
             HEIGHT_FILENAME = 'Results/SurfaceHeight.dat'
@@ -2334,7 +2439,8 @@ C
      &            'WRITE_SURFACE_HEIGHT_NORMALS failed, INFO = ',INFO
                STOP
             ENDIF
-            CALL SYSTEM('gnuplot GnuPlot/SurfaceHeightNormalsPlot.plt')
+            CALL RUN_OPERATOR_PLOT('SurfaceHeightNormalsPlot.plt',
+     &                             ' ')
          ENDIF
 C
 C        Optional flat-surface diagnostic.
@@ -2352,62 +2458,11 @@ C
 C        ---------------------------------------------------------------
 C        Rigorous direct reflection-operator equation.
 C        ---------------------------------------------------------------
-         IF (ITERATIVE_SOLVER) THEN
-            CALL SOLVE_REFLECTION_OPERATOR_ONE_GMRES_MFREE_SHIFTED
-     I         ( NXY, NFFT, LXY, K1, MREF,
-     I           K0X, K0Y,
-     I           X, Y, H, NX, NY, NZ,
-     I           MAXIT, MRESTART, RTOL,
-     O           R21GRID, RCOND_EST, RESMAX, INFO )
-         ELSE
-            ALLOCATE(QREF(2,2,-NFFT/2:NFFT/2-1,
-     &                   -NFFT/2:NFFT/2-1,
-     &                   -NFFT/2:NFFT/2-1,
-     &                   -NFFT/2:NFFT/2-1),STAT=ISTAT)
-            IF (ISTAT .NE. 0) STOP 'Allocation of QREF failed.'
-            ALLOCATE(PRHS(2,2,-NFFT/2:NFFT/2-1,
-     &                   -NFFT/2:NFFT/2-1),STAT=ISTAT)
-            IF (ISTAT .NE. 0) THEN
-               IF (ALLOCATED(QREF)) DEALLOCATE(QREF)
-               STOP 'Allocation of PRHS failed.'
-            ENDIF
-C
-            CALL COMPUTE_Q_REFLECTION_MATRIX_FAST_SHIFTED
-     I         ( NXY, NFFT, LXY, K1, MREF,
-     I           K0X, K0Y,
-     I           X, Y, H, NX, NY, NZ,
-     O           QREF, ISTAT )
-            IF (ISTAT .NE. 0) THEN
-               WRITE(6,'(A,I6)')
-     &          'COMPUTE_Q_REFLECTION_MATRIX_FAST_SHIFTED failed, ',
-     &          ISTAT
-               IF (ALLOCATED(PRHS)) DEALLOCATE(PRHS)
-               IF (ALLOCATED(QREF)) DEALLOCATE(QREF)
-               STOP
-            ENDIF
-C
-            CALL COMPUTE_P_RHS_FAST_SHIFTED
-     I         ( NXY, NFFT, LXY, K1, MREF,
-     I           K0X, K0Y,
-     I           X, Y, H, NX, NY, NZ,
-     O           PRHS, ISTAT )
-            IF (ISTAT .NE. 0) THEN
-               WRITE(6,'(A,I6)')
-     &          'COMPUTE_P_RHS_FAST_SHIFTED failed, ISTAT = ',ISTAT
-               IF (ALLOCATED(PRHS)) DEALLOCATE(PRHS)
-               IF (ALLOCATED(QREF)) DEALLOCATE(QREF)
-               STOP
-            ENDIF
-C
-            CALL SOLVE_REFLECTION_OPERATOR_ONE_OPENMP_SHIFTED
-     I         ( NFFT, LXY, QREF, PRHS,
-     I           .FALSE., .TRUE.,
-     O           R21GRID, RCOND_EST, RESMAX, INFO )
-C
-            IF (ALLOCATED(PRHS)) DEALLOCATE(PRHS)
-            IF (ALLOCATED(QREF)) DEALLOCATE(QREF)
-         ENDIF
-C
+         CALL SOLVE_SHIFTED_SURFACE_MODES
+     I      ( 2, ITERATIVE_SOLVER, NXY, NFFT, LXY, K1, MREF,
+     I        K0X, K0Y, X, Y, H, NX, NY, NZ,
+     I        MAXIT, MRESTART, RTOL,
+     O        R21GRID, RCOND_EST, RESMAX, INFO )
          IF (INFO .NE. 0) THEN
             NSRF_FAILED = NSRF_FAILED+1
             WRITE(6,'(/,A,I6,A,I8)')
@@ -2539,6 +2594,13 @@ C        ---------------------------------------------------------------
             STOP
          ENDIF
 
+C        Align the fixed polar basis used by the spectral solver
+C        with the requested azimuthal polarization basis.
+         CALL ALIGN_FAR_FIELD_POLAR_BASIS
+     I      ( K1, NOBS, K0X, K0Y, PHI0,
+     I        KXOBS, KYOBS, PHIOBS,
+     I        R21OBS )
+C
          CALL COMPUTE_FAR_FIELD_AT_ANGLES_ONE
      I      ( K1, NOBS,
      I        THETAOBS, PHIOBS, COSTHETAOBS,
@@ -2560,6 +2622,35 @@ C
      &                     + CDABS(FROBS(1,IOBS))**2
      &                     + CDABS(FROBS(2,IOBS))**2
          END DO
+C        Accumulate pointwise intensity moments on the angular cut.
+         DO ICUT = 1,NCUT
+            IOBS = NGRID+ICUT
+            CALL UPDATE_INCIDENCE_CUT_MOMENTS
+     I         ( NSRF_VALID, FROBS(1,IOBS),
+     I           CUTMEAN(1,ICUT), CUTM2(1,ICUT) )
+            CALL UPDATE_POLARIZED_CUT_MOMENTS
+     I         ( NSRF_VALID, ASROBS(1,1,IOBS),
+     I           FROBS(1,IOBS),
+     I           AMEAN(1,1,ICUT), AM2(1,1,ICUT) )
+            IF (COMPUTE_KIRCHHOFF) THEN
+               CALL UPDATE_INCIDENCE_CUT_MOMENTS
+     I            ( NSRF_VALID, FROBS_KA(1,IOBS),
+     I              CUTMEAN(2,ICUT), CUTM2(2,ICUT) )
+               CALL UPDATE_POLARIZED_CUT_MOMENTS
+     I         ( NSRF_VALID, ASROBS_KA(1,1,IOBS),
+     I           FROBS_KA(1,IOBS),
+     I           AMEAN(1,2,ICUT), AM2(1,2,ICUT) )
+            ENDIF
+            IF (COMPUTE_SOLS) THEN
+               CALL UPDATE_INCIDENCE_CUT_MOMENTS
+     I            ( NSRF_VALID, FROBS_SOLS(1,IOBS),
+     I              CUTMEAN(3,ICUT), CUTM2(3,ICUT) )
+               CALL UPDATE_POLARIZED_CUT_MOMENTS
+     I         ( NSRF_VALID, ASROBS_SOLS(1,1,IOBS),
+     I           FROBS_SOLS(1,IOBS),
+     I           AMEAN(1,3,ICUT), AM2(1,3,ICUT) )
+            ENDIF
+         END DO
          WRITE(6,'(A,I8,A,1PE14.6)')
      &      'Completed realization ',ISRF,
      &      ', R-equation residual = ',RESMAX
@@ -2575,7 +2666,7 @@ C           Rigorous ensemble-averaged total intensity.
 C
             NUMCONV = 0.0D0
             DENCONV = 0.0D0
-            DO IOBS = 1,NOBS
+            DO IOBS = 1,NGRID
                CURAVG = ITOT_SUM(IOBS)/DBLE(NSRF_VALID)
                IF (NCONVCHK .GT. 1) THEN
                   OLDAVG = ITOT_OLD(IOBS)
@@ -2599,7 +2690,7 @@ C
             IF (COMPUTE_KIRCHHOFF) THEN
                NUMCONV = 0.0D0
                DENCONV = 0.0D0
-               DO IOBS = 1,NOBS
+               DO IOBS = 1,NGRID
                   CURAVG = ITOT_SUM_KA(IOBS)/DBLE(NSRF_VALID)
                   IF (NCONVCHK .GT. 1) THEN
                      OLDAVG = ITOT_OLD_KA(IOBS)
@@ -2624,7 +2715,7 @@ C
             IF (COMPUTE_SOLS) THEN
                NUMCONV = 0.0D0
                DENCONV = 0.0D0
-               DO IOBS = 1,NOBS
+               DO IOBS = 1,NGRID
                   CURAVG = ITOT_SUM_SOLS(IOBS)/DBLE(NSRF_VALID)
                   IF (NCONVCHK .GT. 1) THEN
                      OLDAVG = ITOT_OLD_SOLS(IOBS)
@@ -2683,6 +2774,20 @@ C
             ENSEMBLE_CONVERGED = CONVERGED_RIG .AND.
      &                           CONVERGED_KA .AND.
      &                           CONVERGED_SOLS
+C           The global norm may be insensitive to weak backscattering.
+C           Require a pointwise standard-error test for the rigorous
+C           intensity at the exact backscattering direction as well.
+            BACKERR = 1.0D100
+            IF (NSRF_VALID .GT. 1 .AND.
+     &          CUTMEAN(1,IBACK) .GT. 0.0D0) THEN
+               CUTSE = DSQRT(DMAX1(0.0D0,CUTM2(1,IBACK))
+     &                 /DBLE(NSRF_VALID-1)/DBLE(NSRF_VALID))
+               BACKERR = CUTSE/CUTMEAN(1,IBACK)
+            ENDIF
+            WRITE(6,'(A,1PE16.8)')
+     &         'Backscattering relative standard error = ',BACKERR
+            ENSEMBLE_CONVERGED = ENSEMBLE_CONVERGED .AND.
+     &         NSRF_VALID .GE. 10 .AND. BACKERR .LE. RTOL_SRF
             NSRF_LASTCHK = NSRF_VALID
 C
             IF (ENSEMBLE_CONVERGED) THEN
@@ -2753,84 +2858,60 @@ C     ------------------------------------------------------------------
      &   'WRITE ENSEMBLE-AVERAGED FAR-FIELD QUANTITIES'
 
 C     --- rigorous ---
+      CALL WRITE_POLARIZED_INCIDENCE_CUT
+     I   ( 'R', NCUT, NSRF_VALID, CUTANG, PHI0,
+     I     THETA0, LXY, AMEAN, AM2,
+     I     COMPUTE_KIRCHHOFF, COMPUTE_SOLS,
+     O     INFO )
+      IF (INFO .NE. 0) STOP 'Writing polarized cut failed.'
+C
+      CALL WRITE_INCIDENCE_PLANE_CUT
+     I   ( 'R', NCUT, NSRF_VALID, CUTANG, PHI0,
+     I     IBACK, ISPEC, CUTMEAN, CUTM2,
+     I     COMPUTE_KIRCHHOFF, COMPUTE_SOLS,
+     O     INFO )
+      IF (INFO .NE. 0) STOP 'Writing incidence-plane cut failed.'
+C
       FILENAME = 'Results/FarFieldObservationGrid.dat'
       CALL WRITE_ENSEMBLE_AVERAGED_FAR_FIELD
-     I   ( NTHETAOBS, NPHIOBS, NOBS, NSRF_VALID,
+     I   ( NTHETAOBS, NPHIOBS, NGRID, NSRF_VALID,
      I     THETAOBS, PHIOBS,
      I     IFPHI_SUM, IFTHETA_SUM, ITOT_SUM,
      I     FILENAME,
      O     INFO )
       IF (INFO .NE. 0) STOP 'Writing rigorous average failed.'
 
-C     Plot the ensemble-averaged rigorous far field using the same
-C     gnuplot script as in the original single-realization routine.
-C
-      INQUIRE(FILE='GnuPlot/FarFieldObservationGridPlot.plt',
-     &        EXIST=PLOTFILE_EXISTS)
-      IF (.NOT.PLOTFILE_EXISTS) THEN
-         WRITE(6,'(A)')
-     &      'Fortran cannot find FarFieldObservationGridPlot.plt'
-         CALL SYSTEM('pwd')
-         CALL SYSTEM('ls -lb')
-         STOP
-      ENDIF
-      CALL SYSTEM('gnuplot -p GnuPlot/FarFieldObservationGridPlot.plt')
+      CALL RUN_OPERATOR_PLOT(
+     &      'FarFieldObservationGridPlot.plt',' ')
 
 C     --- Kirchhoff ---
       IF (COMPUTE_KIRCHHOFF) THEN
          FILENAME = 'Results/FarFieldObservationGridKirchhoff.dat'
          CALL WRITE_ENSEMBLE_AVERAGED_FAR_FIELD
-     I      ( NTHETAOBS, NPHIOBS, NOBS, NSRF_VALID,
+     I      ( NTHETAOBS, NPHIOBS, NGRID, NSRF_VALID,
      I        THETAOBS, PHIOBS,
      I        IFPHI_SUM_KA, IFTHETA_SUM_KA, ITOT_SUM_KA,
      I        FILENAME,
      O        INFO )
          IF (INFO .NE. 0) STOP 'Writing Kirchhoff average failed.'
 
-C        Plot the ensemble-averaged Kirchhoff far field using the
-C        original Kirchhoff gnuplot script.
-C
-         INQUIRE(FILE=
-     &          'GnuPlot/FarFieldObservationGridKirchhoffPlot.plt',
-     &           EXIST=PLOTFILE_EXISTS)
-         IF (.NOT.PLOTFILE_EXISTS) THEN
-            WRITE(6,'(A)')
-     &         'Fortran cannot find ',
-     &         'FarFieldObservationGridKirchhoffPlot.plt'
-            CALL SYSTEM('pwd')
-            CALL SYSTEM('ls -lb')
-            STOP
-         ENDIF
-         CALL SYSTEM(
-     &  'gnuplot -p GnuPlot/FarFieldObservationGridKirchhoffPlot.plt')
+         CALL RUN_OPERATOR_PLOT(
+     &      'FarFieldObservationGridKirchhoffPlot.plt',' ')
       ENDIF
 
 C     --- SOLS ---
       IF (COMPUTE_SOLS) THEN
          FILENAME = 'Results/FarFieldObservationGridSOLS.dat'
          CALL WRITE_ENSEMBLE_AVERAGED_FAR_FIELD
-     I      ( NTHETAOBS, NPHIOBS, NOBS, NSRF_VALID,
+     I      ( NTHETAOBS, NPHIOBS, NGRID, NSRF_VALID,
      I        THETAOBS, PHIOBS,
      I        IFPHI_SUM_SOLS, IFTHETA_SUM_SOLS, ITOT_SUM_SOLS,
      I        FILENAME,
      O        INFO )
          IF (INFO .NE. 0) STOP 'Writing SOLS average failed.'
 
-C        Plot the ensemble-averaged SOLS far field using the original
-C        SOLS gnuplot script.
-C
-         INQUIRE(FILE='GnuPlot/FarFieldObservationGridSOLSPlot.plt',
-     &           EXIST=PLOTFILE_EXISTS)
-         IF (.NOT.PLOTFILE_EXISTS) THEN
-            WRITE(6,'(A)')
-     &         'Fortran cannot find ',
-     &         'FarFieldObservationGridSOLSPlot.plt'
-            CALL SYSTEM('pwd')
-            CALL SYSTEM('ls -lb')
-            STOP
-         ENDIF
-         CALL SYSTEM(
-     &  'gnuplot -p GnuPlot/FarFieldObservationGridSOLSPlot.plt')
+         CALL RUN_OPERATOR_PLOT(
+     &      'FarFieldObservationGridSOLSPlot.plt',' ')
       ENDIF
 C     ------------------------------------------------------------------
 C                  MAXIMA OF ENSEMBLE-AVERAGED INTENSITY
@@ -2952,8 +3033,6 @@ C     ------------------------------------------------------------------
       IF (ALLOCATED(R21OBS))       DEALLOCATE(R21OBS)
 
       IF (ALLOCATED(R21GRID)) DEALLOCATE(R21GRID)
-      IF (ALLOCATED(PRHS))     DEALLOCATE(PRHS)
-      IF (ALLOCATED(QREF))     DEALLOCATE(QREF)
 
       IF (ALLOCATED(KZOBS))       DEALLOCATE(KZOBS)
       IF (ALLOCATED(KYOBS))       DEALLOCATE(KYOBS)
@@ -3016,7 +3095,6 @@ C
 C
       PARAMETER       ( PI =
      &  3.141592653589793238462643383279502884197D0 )
-      PARAMETER       ( DLXY   = 1.0D-2 )
       PARAMETER       ( KZSAFE = 1.0D-5 )
       PARAMETER       ( MAXTRY = 1000 )
 C     ------------------------------------------------------------------
@@ -3040,6 +3118,9 @@ C     ------------------------------------------------------------------
          RETURN
       ENDIF
       LXY0 = LXY
+C     A relative perturbation preserves the dimensionless geometry
+C     across wavelength units. Try the original cell first.
+      DLXY = 1.0D-6*LXY0
 C     ------------------------------------------------------------------
 C     Test the requested LXY first, then increase it in steps DLXY.
 C     ------------------------------------------------------------------
@@ -3484,6 +3565,10 @@ C     The corresponding absolute energy errors are
 C
 C          ERR1 = |1 - REF1 - TRA1|,
 C          ERR2 = |1 - REF2 - TRA2|.
+C
+C     In addition, the off-diagonal energy defect and two norms of the
+C     complete Hermitian defect matrix are printed. The original
+C     output parameters are unchanged.
 C     ------------------------------------------------------------------
       IMPLICIT NONE
 C
@@ -3519,7 +3604,8 @@ C
       DOUBLE PRECISION K0PERP2, K0Z
       DOUBLE PRECISION KX, KY, KPERP2
       DOUBLE PRECISION KZ1, KZ2
-      DOUBLE PRECISION AMP2
+      DOUBLE PRECISION AMP2, ERRMAT, ERRMAX, D11, D22
+      COMPLEX*16       OFF12
 C
 C     Arrays containing all propagating reflected Fourier channels.
 C
@@ -3533,6 +3619,7 @@ C     ------------------------------------------------------------------
 C     Initialize.
 C     ------------------------------------------------------------------
       INFO = 0
+      OFF12 = DCMPLX(0.0D0,0.0D0)
 C
       REF1 = 0.0D0
       TRA1 = 0.0D0
@@ -3662,6 +3749,9 @@ C     ------------------------------------------------------------------
          AMP2 = CDABS(R21REF(1,2,IOBS))**2
      &        + CDABS(R21REF(2,2,IOBS))**2
          REF2 = REF2 + WEIGHT2*(KZ1/K0Z)*AMP2
+         OFF12 = OFF12 + WEIGHT2*(KZ1/K0Z)*
+     &     (DCONJG(R21REF(1,1,IOBS))*R21REF(1,2,IOBS)
+     &     +DCONJG(R21REF(2,1,IOBS))*R21REF(2,2,IOBS))
       END DO
 C     ------------------------------------------------------------------
 C     Transmitted power.
@@ -3679,6 +3769,9 @@ C     ------------------------------------------------------------------
                AMP2 = CDABS(T21(1,2,U,V))**2
      &              + CDABS(T21(2,2,U,V))**2
                TRA2 = TRA2 + WEIGHT2*(KZ2/K0Z)*AMP2
+               OFF12 = OFF12 + WEIGHT2*(KZ2/K0Z)*
+     &           (DCONJG(T21(1,1,U,V))*T21(1,2,U,V)
+     &           +DCONJG(T21(2,1,U,V))*T21(2,2,U,V))
             ENDIF
          END DO
       END DO
@@ -3687,6 +3780,17 @@ C     Energy-conservation errors.
 C     ------------------------------------------------------------------
       ERR1 = DABS(1.0D0-REF1-TRA1)
       ERR2 = DABS(1.0D0-REF2-TRA2)
+C     ------------------------------------------------------------------
+C     Hermitian energy-defect matrix for arbitrary incident polarization.
+C     ERRMAT is its normalized Frobenius norm; ERRMAX is its spectral
+C     norm, i.e. the maximum absolute error over unit Jones vectors.
+C     ------------------------------------------------------------------
+      D11 = REF1+TRA1-1.0D0
+      D22 = REF2+TRA2-1.0D0
+      ERRMAT = DSQRT((D11**2+D22**2+2.0D0*CDABS(OFF12)**2)
+     &               /2.0D0)
+      ERRMAX = DABS(0.5D0*(D11+D22))+
+     &         DSQRT((0.5D0*(D11-D22))**2+CDABS(OFF12)**2)
 C     ------------------------------------------------------------------
 C     Print results.
 C     ------------------------------------------------------------------
@@ -3723,6 +3827,13 @@ C     ------------------------------------------------------------------
      &   '  R2 + T2                       = ',REF2+TRA2
       WRITE(6,'(A,1PE16.8)')
      &   '  Energy error |1-R2-T2|        = ',ERR2
+      WRITE(6,*)
+      WRITE(6,'(A,2(1PE16.8,1X))')
+     &   '  Energy defect (1,2), Re/Im    = ',OFF12
+      WRITE(6,'(A,1PE16.8)')
+     &   '  Relative Frobenius error     = ',ERRMAT
+      WRITE(6,'(A,1PE16.8)')
+     &   '  Maximum polarization error   = ',ERRMAX
       WRITE(6,'(A)')
      &   '------------------------------------------------------------'
       WRITE(6,*)
@@ -4003,6 +4114,20 @@ C     *************************************************************************
       SUBROUTINE AUTO_CHOOSE_NXY_NFFT_SHIFTED
      I         ( LXY, WAVELENGTH, MREF, SIGMAH, CORRL, THETA0, PHI0,
      O           NXY_CHOSEN, NFFT_CHOSEN, INFO )
+C     Preserve the original explicitly callable radian interface.
+      IMPLICIT NONE
+      REAL*8 LXY,WAVELENGTH,SIGMAH,CORRL,THETA0,PHI0
+      COMPLEX*16 MREF
+      INTEGER NXY_CHOSEN,NFFT_CHOSEN,INFO
+      CALL AUTO_CHOOSE_SHIFTED_GRID_RAD
+     I   ( LXY,WAVELENGTH,MREF,SIGMAH,CORRL,THETA0,PHI0,512,256,
+     O     NXY_CHOSEN,NFFT_CHOSEN,INFO )
+      END
+C     ******************************************************************
+      SUBROUTINE AUTO_CHOOSE_SHIFTED_GRID_RAD
+     I         ( LXY, WAVELENGTH, MREF, SIGMAH, CORRL, THETA0, PHI0,
+     I           NXYMAX, NFFT_LIMIT,
+     O           NXY_CHOSEN, NFFT_CHOSEN, INFO )
 C     -------------------------------------------------------------------------
 C     AUTO_CHOOSE_NXY_SHIFTED
 C     chooses the smallest nested NXY (multiple of 4) whose selected
@@ -4021,7 +4146,7 @@ C
       INTEGER NXY_CHOSEN, NFFT_CHOSEN, INFO
 C
 C     --- local variables ---
-      INTEGER NFFTMAX, NXYMAX, ISEED, INFO1, INFO2
+      INTEGER NFFTMAX, NFFT_LIMIT, NXYMAX, ISEED, INFO1, INFO2
       REAL*8  PI, K1, K0X, K0Y
       REAL*8, ALLOCATABLE :: X(:), Y(:)
       REAL*8, ALLOCATABLE :: H(:,:)
@@ -4043,8 +4168,13 @@ c
       INFO = 0
 C
       PI = DACOS(-1.D0)
-      NFFTMAX = 256
-      NXYMAX  = 2*NFFTMAX
+C     Keep spectral trial sizes on the four-mode grid and within the
+C     spatial sampling budget used by the ensemble drivers.
+      NFFTMAX = 4*(MIN(NFFT_LIMIT,NXYMAX/2)/4)
+      IF (MOD(NXYMAX,2) .NE. 0 .OR. NFFTMAX .LT. 32) THEN
+         INFO = -1
+         RETURN
+      ENDIF
       K1      = 2.0D0*PI/WAVELENGTH
       ISEED   = 13579
       K0X = K1*DSIN(THETA0)*DCOS(PHI0)
@@ -4267,6 +4397,8 @@ C
       WRITE(91,'(A,I8)') '# finest NXYMAX = ',NXYMAX
       WRITE(91,'(A,1PE18.10)') '# LXY = ',LXY
       WRITE(91,'(A,1PE18.10)') '# DK  = ',DK
+      WRITE(91,'(A,2(1X,ES20.12))') '# K0X/K1 and K0Y/K1 = ',
+     &     K0X/K1,K0Y/K1
       WRITE(91,'(A,1PE18.10)') '# tolerance = ',TOL_NXY
       WRITE(91,'(A)')
      & '# NXY stride max_scaled_err rms_scaled_err max_abs_err_over_A'
@@ -4928,5 +5060,283 @@ C        theta+ = phi0 x khat+ = -yhat.
          THETA(2) = DCMPLX(-1.0D0,0.0D0)
          THETA(3) = DCMPLX(0.0D0,0.0D0)
       ENDIF
+      RETURN
+      END
+C     ******************************************************************
+      SUBROUTINE BUILD_INCIDENCE_PLANE_CUT
+     I          ( THETA0, NCUT,
+     O            CUTANG, IBACK, ISPEC )
+C     ------------------------------------------------------------------
+C     Signed angle from the downward vertical.  The positive half lies
+C     in the incident azimuth; the negative half lies in its opposite.
+C     Include exact specular and backscattering directions even when
+C     THETA0 is not a multiple of the nominal angular step.
+C     ------------------------------------------------------------------
+      IMPLICIT NONE
+      INTEGER NCUT, IBACK, ISPEC, NH, NC, I, J
+      REAL*8 THETA0, CUTANG(NCUT), PI, AMAX, A
+C
+      PI = DACOS(-1.0D0)
+      NH = (NCUT-1)/2
+      IF (NCUT .LT. 5 .OR. MOD(NCUT,2) .EQ. 0)
+     &   STOP 'Invalid incidence-plane cut size.'
+      AMAX = DMAX1(89.5D0*PI/180.0D0,
+     &             0.5D0*(THETA0+0.5D0*PI))
+      NC = MAX(1,MIN(NH-1,NINT(NH*THETA0/AMAX)))
+      IF (THETA0 .EQ. 0.0D0) NC = 0
+      CUTANG(NH+1) = 0.0D0
+      DO I = 1,NH
+         IF (I .LE. NC) THEN
+            A = THETA0*DBLE(I)/DBLE(NC)
+         ELSE
+            A = THETA0+(AMAX-THETA0)*DBLE(I-NC)/DBLE(NH-NC)
+         ENDIF
+         IF (I .EQ. NC) A = THETA0
+         J = NH+1+I
+         CUTANG(J) = A
+         CUTANG(NCUT+1-J) = -A
+      END DO
+      IBACK = NH+1-NC
+      ISPEC = NH+1+NC
+      RETURN
+      END
+C     ******************************************************************
+      SUBROUTINE UPDATE_INCIDENCE_CUT_MOMENTS
+     I          ( NSRF, F,
+     I            FMEAN, FM2 )
+C     ------------------------------------------------------------------
+C     Stable online mean and central second moment of total intensity.
+C     ------------------------------------------------------------------
+      IMPLICIT NONE
+      INTEGER NSRF
+      COMPLEX*16 F(2)
+      REAL*8 FMEAN, FM2, VAL, DELTA
+C
+      VAL = CDABS(F(1))**2+CDABS(F(2))**2
+      DELTA = VAL-FMEAN
+      FMEAN = FMEAN+DELTA/DBLE(NSRF)
+      FM2 = FM2+DELTA*(VAL-FMEAN)
+      RETURN
+      END
+C     ******************************************************************
+      SUBROUTINE WRITE_INCIDENCE_PLANE_CUT
+     I          ( METHOD, NCUT, NSRF, CUTANG, PHI0,
+     I            IBACK, ISPEC, CUTMEAN, CUTM2,
+     I            COMPUTE_KIRCHHOFF, COMPUTE_SOLS,
+     O            INFO )
+C     ------------------------------------------------------------------
+C     Write absolute ensemble-averaged intensities, sampling standard
+C     errors and a common reference intensity for dB plots.
+C     A negative entry denotes an unavailable method or standard error.
+C     ------------------------------------------------------------------
+      IMPLICIT NONE
+      CHARACTER*1 METHOD
+      INTEGER NCUT, NSRF, IBACK, ISPEC, INFO
+      INTEGER I, J, IU, IOS
+      REAL*8 CUTANG(NCUT), PHI0, CUTMEAN(3,NCUT), CUTM2(3,NCUT)
+      REAL*8 RAD2DEG, PI, PHI, REF, VAL(3), SE(3), RATIO
+      LOGICAL COMPUTE_KIRCHHOFF, COMPUTE_SOLS, ACTIVE(3)
+      CHARACTER*128 FILENAME
+      CHARACTER*80 OPTIONS
+C
+      INFO = 0
+      PI = DACOS(-1.0D0)
+      RAD2DEG = 180.0D0/PI
+      ACTIVE(1) = .TRUE.
+      ACTIVE(2) = COMPUTE_KIRCHHOFF
+      ACTIVE(3) = COMPUTE_SOLS
+      REF = MAXVAL(CUTMEAN(1,:))
+      FILENAME = 'Results/FarFieldIncidencePlane'//METHOD//'.dat'
+      OPEN(NEWUNIT=IU,FILE=FILENAME,STATUS='REPLACE',IOSTAT=IOS)
+      IF (IOS .NE. 0) THEN
+         INFO = IOS
+         RETURN
+      ENDIF
+      WRITE(IU,'(A)') '# Signed theta from downward vertical [deg]'
+      WRITE(IU,'(A,I10)') '# Accepted realizations: ',NSRF
+      WRITE(IU,'(A)') '# -1 = unavailable; intensities not clipped'
+      WRITE(IU,'(A)') '# angle theta phi NF SE KA SE SOLS SE NFref'
+      DO I = 1,NCUT
+         PHI = MODULO(PHI0,2.0D0*PI)
+         IF (CUTANG(I) .LT. 0.0D0)
+     &       PHI = MODULO(PHI0+PI,2.0D0*PI)
+         VAL = -1.0D0
+         SE  = -1.0D0
+         DO J = 1,3
+            IF (ACTIVE(J)) THEN
+               VAL(J) = CUTMEAN(J,I)
+               IF (NSRF .GT. 1) THEN
+                  SE(J) = DSQRT(DMAX1(0.0D0,CUTM2(J,I))
+     &                 /DBLE(NSRF-1)/DBLE(NSRF))
+               ENDIF
+            ENDIF
+         END DO
+         WRITE(IU,'(3F18.10,7(1X,ES24.15E3))',IOSTAT=IOS)
+     &      CUTANG(I)*RAD2DEG,180.0D0-DABS(CUTANG(I))*RAD2DEG,
+     &      PHI*RAD2DEG,VAL(1),SE(1),VAL(2),SE(2),VAL(3),SE(3),REF
+         IF (IOS .NE. 0) THEN
+            INFO = IOS
+            CLOSE(IU)
+            RETURN
+         ENDIF
+      END DO
+      CLOSE(IU,IOSTAT=IOS)
+      IF (IOS .NE. 0) THEN
+         INFO = IOS
+         RETURN
+      ENDIF
+C     Print absolute specular and backscattering values and uncertainty.
+      WRITE(6,'(/,A)') 'INCIDENCE-PLANE CUT: '//METHOD
+      WRITE(6,'(A,F12.6)') 'Signed specular angle = ',
+     &    CUTANG(ISPEC)*RAD2DEG
+      WRITE(6,'(A,F12.6)') 'Signed backscattering angle = ',
+     &    CUTANG(IBACK)*RAD2DEG
+      DO J = 1,3
+         IF (.NOT.ACTIVE(J)) CYCLE
+         WRITE(6,'(A,I2,A)') 'Method ',J,' (1=NF, 2=KA, 3=SOLS)'
+         WRITE(6,'(A,1PE18.10)') 'Specular intensity = ',
+     &       CUTMEAN(J,ISPEC)
+         WRITE(6,'(A,1PE18.10)') 'Backscattering intensity = ',
+     &       CUTMEAN(J,IBACK)
+         IF (NSRF .GT. 1) THEN
+            SE(J) = DSQRT(DMAX1(0.0D0,CUTM2(J,IBACK))
+     &                 /DBLE(NSRF-1)/DBLE(NSRF))
+            WRITE(6,'(A,1PE18.10)') 'Backscattering std. error = ',SE(J)
+            IF (CUTMEAN(J,IBACK) .GT. 0.0D0) THEN
+               RATIO = SE(J)/CUTMEAN(J,IBACK)
+               WRITE(6,'(A,1PE18.10)') 'Relative std. error = ',RATIO
+            ENDIF
+         ENDIF
+         IF (CUTMEAN(J,IBACK) .GT. 0.0D0 .AND.
+     &       CUTMEAN(J,ISPEC) .GT. 0.0D0) THEN
+            WRITE(6,'(A,F16.6)') 'Back/specular [dB] = ',
+     &          10.0D0*(DLOG10(CUTMEAN(J,IBACK))-
+     &                  DLOG10(CUTMEAN(J,ISPEC)))
+         ENDIF
+      END DO
+C     Plot the two cut files for this method and incidence angle.
+      WRITE(OPTIONS,'(A,A,A,F20.10,A)')
+     &     '-e "method=''',METHOD,''';theta0=',
+     &     CUTANG(ISPEC)*RAD2DEG,'"'
+      CALL RUN_OPERATOR_PLOT('FarFieldIncidencePlanePlot.plt',
+     &                       OPTIONS)
+      RETURN
+      END
+C     ******************************************************************
+      SUBROUTINE RUN_OPERATOR_PLOT(SCRIPT,OPTIONS)
+      IMPLICIT NONE
+      CHARACTER*(*) SCRIPT, OPTIONS
+      LOGICAL EXISTS
+      INTEGER ISTAT
+      INQUIRE(FILE='GnuPlot/'//SCRIPT,EXIST=EXISTS)
+      IF (.NOT.EXISTS) THEN
+         WRITE(6,'(2A)') 'Plot script missing: GnuPlot/',SCRIPT
+         RETURN
+      ENDIF
+      CALL SYSTEM('gnuplot '//TRIM(OPTIONS)//' GnuPlot/'//SCRIPT,
+     &            ISTAT)
+      IF (ISTAT .NE. 0) WRITE(6,'(2A,I8)')
+     &   'Plot failed: ',SCRIPT//'  status = ',ISTAT
+      RETURN
+      END
+
+C     ******************************************************************
+      SUBROUTINE WRITE_POLARIZED_INCIDENCE_CUT
+     I          ( METHOD, NCUT, NSRF, CUTANG, PHI0,
+     I            THETA0, LXY, AMEAN, AM2,
+     I            COMPUTE_KIRCHHOFF, COMPUTE_SOLS,
+     O            INFO )
+C     ------------------------------------------------------------------
+C     Write total, coherent and incoherent far-field intensities for
+C     the prescribed incident Jones vector, and absolute DRCs for
+C     unit incident p and s polarizations.  Each method has 15 columns:
+C     intensity (3), pp (3), sp (3), ps (3), ss (3).
+C     In each triplet the order is total, coherent, incoherent.
+C     ------------------------------------------------------------------
+      IMPLICIT NONE
+      CHARACTER*1 METHOD
+      INTEGER NCUT, NSRF, INFO, IU, IOS, I, J, K, L
+      REAL*8 CUTANG(NCUT), PHI0, THETA0, LXY
+      COMPLEX*16 AMEAN(6,3,NCUT)
+      REAL*8 AM2(6,3,NCUT), VAL(15,3), MOM(3,6)
+      REAL*8 PI, PHI, RAD2DEG, FAC
+      LOGICAL COMPUTE_KIRCHHOFF, COMPUTE_SOLS, ACTIVE(3)
+      CHARACTER*128 FILENAME
+C
+      INFO = 0
+      IF (NSRF .LT. 1 .OR. LXY .LE. 0.0D0 .OR.
+     &    DCOS(THETA0) .LE. 0.0D0) THEN
+         INFO = -1
+         RETURN
+      ENDIF
+      PI = DACOS(-1.0D0)
+      RAD2DEG = 180.0D0/PI
+      FAC = 1.0D0/(LXY*LXY*DCOS(THETA0))
+      ACTIVE(1) = .TRUE.
+      ACTIVE(2) = COMPUTE_KIRCHHOFF
+      ACTIVE(3) = COMPUTE_SOLS
+      FILENAME = 'Results/FarFieldPolarizedCut'//METHOD//'.dat'
+      OPEN(NEWUNIT=IU,FILE=FILENAME,STATUS='REPLACE',IOSTAT=IOS)
+      IF (IOS .NE. 0) THEN
+         INFO = IOS
+         RETURN
+      ENDIF
+      WRITE(IU,'(A,I10)') '# Accepted realizations: ',NSRF
+      WRITE(IU,'(A)') '# angle theta phi [deg]; NF, KA, SOLS blocks'
+      WRITE(IU,'(A)') '# Each block: intensity, pp, sp, ps, ss'
+      WRITE(IU,'(A)') '# Each triplet: total coherent incoherent'
+      WRITE(IU,'(A)') '# sp means s incident, p scattered'
+      WRITE(IU,'(A)') '# DRC in inverse steradians; -1 unavailable'
+      WRITE(IU,'(A)') '# Incoherent moment uses divisor NSRF'
+      DO I = 1,NCUT
+         PHI = MODULO(PHI0,2.0D0*PI)
+         IF (CUTANG(I) .LT. 0.0D0)
+     &      PHI = MODULO(PHI0+PI,2.0D0*PI)
+         VAL = -1.0D0
+         DO J = 1,3
+            IF (.NOT.ACTIVE(J)) CYCLE
+            DO K = 1,6
+               CALL FAR_FIELD_AMPLITUDE_MOMENTS
+     I            ( NSRF, AMEAN(K,J,I), AM2(K,J,I),
+     O              MOM(1,K) )
+            END DO
+            DO L = 1,3
+               VAL(L,J) = MOM(L,5)+MOM(L,6)
+            END DO
+            DO K = 1,4
+               DO L = 1,3
+                  VAL(3*K+L,J) = FAC*MOM(L,K)
+               END DO
+            END DO
+C           One realization cannot estimate diffuse scattering.
+            IF (NSRF .EQ. 1) THEN
+               DO K = 0,4
+                  VAL(3*K+3,J) = -1.0D0
+               END DO
+            ENDIF
+         END DO
+         IF (DABS(CUTANG(I)+THETA0) .LE. 1.0D-12) THEN
+            WRITE(6,'(/,A)') 'Polarized incoherent backscatter DRC:'
+            DO J = 1,3
+               IF (.NOT.ACTIVE(J)) CYCLE
+               WRITE(6,'(A,I2,A,4(1X,ES16.8))')
+     &            ' Method ',J,' pp, s->p, p->s, ss = ',
+     &            VAL(6,J),VAL(9,J),VAL(12,J),VAL(15,J)
+            END DO
+         ENDIF
+         WRITE(IU,'(3F18.10,45(1X,ES24.15E3))',IOSTAT=IOS)
+     &      CUTANG(I)*RAD2DEG,180.0D0-DABS(CUTANG(I))*RAD2DEG,
+     &      PHI*RAD2DEG,VAL
+         IF (IOS .NE. 0) THEN
+            INFO = IOS
+            CLOSE(IU)
+            RETURN
+         ENDIF
+      END DO
+      CLOSE(IU,IOSTAT=IOS)
+      INFO = IOS
+      WRITE(6,'(A)') 'Polarized cut: '//TRIM(FILENAME)
+      IF (NSRF .LT. 2) WRITE(6,'(A)')
+     &   'Incoherent DRC unavailable for one realization.'
       RETURN
       END
